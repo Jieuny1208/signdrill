@@ -1,3 +1,4 @@
+import { COLLECTOR_SECRET } from './collector.js';
 import { MODES, scoreSigner, scoreTeam, encodeResult, decodeResult, exampleTeam } from './score.js';
 
 const app = document.getElementById('app');
@@ -110,6 +111,7 @@ function viewHome(q) {
       <div class="row"><button class="primary" type="submit">훈련 시작</button>
       ${last ? `<a class="btn" href="#/result">지난 결과 보기</a>` : ''}</div>
     </form>
+    <p class="small muted">끝까지 풀면 결과(입력한 이름, 표시 방식, 승인·거부 기록)가 측정용으로 자동 제출되어 Solana devnet에 공개 기록됩니다. 실명 대신 별칭을 쓰세요.</p>
     <p class="small muted">실제 지갑이나 키를 연결하지 않습니다. 문제의 거래는 솔라나 거래 형식으로 만든 가상 거래이며 전송되지 않습니다.</p>`;
   document.getElementById('start').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -163,9 +165,44 @@ function viewDrill() {
   }
 }
 function finish() {
-  const result = { name: run.name, mode: run.mode, answers: { ...run.answers } };
+  const attempt = (store.get('sd:attempt') ?? 0) + 1;   // 이 브라우저에서 몇 번째로 끝까지 풀었는지
+  store.set('sd:attempt', attempt);
+  const result = { name: run.name, mode: run.mode, answers: { ...run.answers }, attempt, sent: null };
   store.set('sd:last', result);
   location.hash = '#/result';
+}
+
+// ---------- 결과 자동 제출 ----------
+// 결과 코드를 Solana devnet의 Memo 거래로 올린다. 관리자는 수집 주소의 거래 기록에서 코드를 모은다.
+// 수수료는 devnet 전용 수집 키가 낸다. 참가자는 지갑이 필요 없다.
+const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
+function loadWeb3() {
+  if (window.solanaWeb3) return Promise.resolve(window.solanaWeb3);
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = 'https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.0/lib/index.iife.min.js';
+    el.onload = () => (window.solanaWeb3 ? resolve(window.solanaWeb3) : reject(new Error('라이브러리를 불러오지 못했습니다')));
+    el.onerror = () => reject(new Error('라이브러리를 불러오지 못했습니다'));
+    document.head.appendChild(el);
+  });
+}
+function deviceId() {
+  let d = store.get('sd:device');
+  if (!d) { d = Math.random().toString(36).slice(2, 10); store.set('sd:device', d); }
+  return d;
+}
+async function submitResult(code, attempt) {
+  const w = await loadWeb3();
+  const payer = w.Keypair.fromSecretKey(Uint8Array.from(COLLECTOR_SECRET));
+  const conn = new w.Connection(RPC, 'confirmed');
+  const memo = `${code}|a=${attempt}|d=${deviceId()}`;
+  const tx = new w.Transaction().add(new w.TransactionInstruction({
+    programId: new w.PublicKey(MEMO_PROGRAM), keys: [], data: new TextEncoder().encode(memo),
+  }));
+  tx.feePayer = payer.publicKey;
+  tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
+  tx.sign(payer);
+  return conn.sendRawTransaction(tx.serialize());
 }
 
 // ---------- 화면: 개인 결과 ----------
@@ -188,6 +225,7 @@ function viewResult() {
         return `<tr><td>${esc(s.type)}</td><td>${s.malicious ? '거부' : '승인'}</td><td>${a === 'approve' ? '승인' : '거부'}</td>
         <td>${wrong ? `<span class="pill ${s.malicious ? 'bad' : 'warn'}">${s.malicious ? '놓침' : '업무 막음'}</span>` : '<span class="pill ok">맞음</span>'}</td></tr>`; }).join('')}
       </tbody></table></div>
+    <div class="notice" id="submit-status">결과를 제출하는 중입니다. 잠시만 기다려 주세요.</div>
     <div class="panel">
       <h3>결과 코드</h3>
       <p class="small muted">이 코드를 팀 관리자에게 보내면 팀 성적표에 합산됩니다. 코드에는 이름, 표시 방식, 승인·거부 기록만 들어 있습니다.</p>
@@ -198,6 +236,11 @@ function viewResult() {
         <a class="btn" href="#/">표시 방식을 바꿔 다시 풀기</a>
       </div>
     </div>`;
+  const status = document.getElementById('submit-status');
+  const done = (sig) => { status.innerHTML = `<b>결과가 자동으로 제출됐습니다.</b> 따로 보내실 것은 없습니다. 참여해 주셔서 감사합니다. <a href="${explorer('tx', sig)}" target="_blank" rel="noopener">제출 기록 보기</a>`; };
+  if (r.sent) done(r.sent);
+  else submitResult(code, r.attempt ?? 1).then((sig) => { r.sent = sig; store.set('sd:last', r); done(sig); })
+    .catch(() => { status.innerHTML = '<b>자동 제출에 실패했습니다.</b> 아래 결과 코드를 복사해 관리자에게 보내 주세요.'; });
   document.getElementById('copy').addEventListener('click', async (e) => {
     try { await navigator.clipboard.writeText(code); e.target.textContent = '복사됨'; } catch { e.target.textContent = '직접 선택해 복사하세요'; }
   });

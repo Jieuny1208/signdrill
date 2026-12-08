@@ -159,28 +159,77 @@ for sh in list(s.shapes):
         for p in sh.text_frame.paragraphs: p.alignment = PP_ALIGN.RIGHT
     elif t == 'Journey': rs[0].text = 'Solana'
     elif t == 'Innovation': rs[0].text = 'Security'
-text(s, 108, 452, 520, 80, ['Secure the Chain 트랙', 'signdrill.vercel.app  ·  github.com/Jieuny1208/signdrill'], size=18, color=GRAY, after=4)
+text(s, 108, 452, 620, 80, ['공동 금고의 결재자들이 사기 요청에 함께 속는지 재 보는 훈련', 'signdrill.vercel.app  ·  github.com/Jieuny1208/signdrill'], size=18, color=GRAY, after=4)
 
 # ---------- 본문: 테마의 본문 슬라이드 10장을 틀로 쓴다 ----------
 slides = list(prs.slides)
-body = slides[2:12]   # 3~12번 슬라이드
+body = slides[2:14]   # 테마의 본문 슬라이드 12장
+_n = [0]
+def nxt():
+    _n[0] += 1
+    return body[_n[0] - 1]
+def pg():
+    return _n[0] + 1
+
+# 한눈에 보기
+s = nxt(); header(s, 'Overview', '한눈에 보기', pg())
+lead(s, [('공동 금고의 결재자들이 ', {}), BL('사기 요청에 함께 속는지'), (' 재 보는 모의훈련입니다', {})])
+box(s, 92, 250, 1257, 150, fill=BLUE)
+text(s, 128, 250, 1190, 150, ['회사는 직원에게 가짜 피싱 메일을 보내 몇 명이 누르는지 셉니다.', 'SignDrill은 같은 훈련을 블록체인 금고의 "결재 요청"으로 합니다.'], size=27, color=WHITE, font='Pretendard Bold', anchor=MSO_ANCHOR.MIDDLE, spacing=1.35)
+ov = [
+    ('무엇을 하나', '금고 결재자들에게 가짜 결재 요청 14건을 냅니다. 진짜 요청과 사기 요청이 섞여 있습니다.'),
+    ('무엇을 재나', '사기 요청 하나에 결재에 필요한 인원수만큼 함께 속은 횟수입니다. 실제였다면 금고가 털렸을 횟수입니다.'),
+    ('누가 쓰나', '큰돈을 여러 명이 함께 관리하는 블록체인 서비스 운영팀, 재단, 수탁 회사입니다.'),
+]
+for i, (h, d) in enumerate(ov):
+    x = 92 + i * 425
+    box(s, x, 430, 405, 270, fill=TINT)
+    pill(s, x + 28, 456, 150, h)
+    text(s, x + 28, 514, 350, 180, d, size=21, spacing=1.35)
+
+# 배경
+s = nxt(); header(s, 'Background', '먼저 알아야 할 것', pg())
+lead(s, [('블록체인의 팀 금고는 ', {}), BL('여러 명의 결재'), ('로 지킵니다', {})])
+bullets(s, 92, 258, 640, 420, [
+    [B('블록체인의 돈은 "열쇠"로 움직입니다.'), (' 열쇠를 가진 사람이 승인하면 바로 나가고, 은행처럼 되돌릴 수 없습니다.', {})],
+    [B('그래서 큰돈은 열쇠를 여러 명이 나눠 갖습니다.'), (' 예를 들어 5명 중 2명이 승인해야 돈이 나갑니다. 이것을 멀티시그(다중 서명)라고 합니다.', {})],
+    [B('결재자는 "서명 요청"을 받습니다.'), (' 동료가 올린 요청을 확인하고 승인하는 일로, 회사의 결재 도장과 같습니다.', {})],
+    [B('요청 내용은 읽기 어렵습니다.'), (' 긴 주소와 낯선 명령어로 되어 있어, 동료의 말만 믿고 승인하기 쉽습니다. 사기꾼은 이 틈을 노립니다.', {})],
+], size=20, after=18)
+box(s, 780, 250, 569, 450, fill=TINT)
+pill(s, 808, 276, 190, '5명 중 2명 승인')
+for i in range(5):
+    cx = 818 + i * 100
+    c = s.shapes.add_shape(MSO_SHAPE.OVAL, Pt(cx), Pt(350), Pt(76), Pt(76))
+    c.shadow.inherit = False
+    if i < 2:
+        c.fill.solid(); c.fill.fore_color.rgb = BLUE; c.line.fill.background()
+    else:
+        c.fill.solid(); c.fill.fore_color.rgb = WHITE; c.line.color.rgb = BLUE; c.line.width = Pt(1.5)
+    text(s, cx, 350, 76, 76, '승인' if i < 2 else '–', size=18, color=WHITE if i < 2 else BLUE, font='Pretendard Bold', align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    text(s, cx - 12, 432, 100, 26, f'결재자 {i + 1}', size=15, color=GRAY, align=PP_ALIGN.CENTER)
+arrow = s.shapes.add_shape(MSO_SHAPE.DOWN_ARROW, Pt(1042), Pt(476), Pt(44), Pt(50))
+arrow.fill.solid(); arrow.fill.fore_color.rgb = BLUE; arrow.line.fill.background(); arrow.shadow.inherit = False
+box(s, 868, 540, 393, 64, fill=BLUE, radius=0.3)
+text(s, 868, 540, 393, 64, '금고에서 돈이 나갑니다', size=22, color=WHITE, font='Pretendard Bold', align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+text(s, 808, 622, 515, 60, '한 명이 속아도 버팁니다. 두 명이 같은 요청에 속으면 뚫립니다.', size=18, color=INK, font='Pretendard Bold', align=PP_ALIGN.CENTER)
 
 # 2. 문제
-s = body[0]; header(s, 'Problem', '무엇이 문제인가', 2)
-lead(s, [BL('2.8억 달러'), ('는 코드가 아니라 ', {}), BL('서명 두 번'), ('에서 빠져나갔습니다', {})])
+s = nxt(); header(s, 'Problem', '무엇이 문제인가', pg())
+lead(s, [BL('2.8억 달러'), ('는 해킹이 아니라 ', {}), BL('속아서 한 승인 두 번'), ('으로 빠져나갔습니다', {})])
 box(s, 92, 250, 430, 400, fill=BLUE)
 text(s, 92, 290, 430, 150, '2 / 5', size=120, color=WHITE, font='Poppins Bold', align=PP_ALIGN.CENTER)
-text(s, 122, 480, 370, 130, ['Drift 보안위원회 서명자 다섯 명 중', '속은 사람의 수이자', '승인에 필요한 인원'], size=22, color=WHITE, align=PP_ALIGN.CENTER, spacing=1.3)
+text(s, 122, 480, 370, 130, ['Drift 금고 결재자 다섯 명 중', '속은 사람의 수이자', '승인에 필요한 인원수'], size=22, color=WHITE, align=PP_ALIGN.CENTER, spacing=1.3)
 bullets(s, 580, 258, 770, 400, [
     [B('2026년 4월 1일'), (', Drift Protocol에서 약 2.7~2.85억 달러가 유출됐습니다.', {})],
-    [('스마트 계약 결함이 아니었습니다. 서명자 두 명이 내용을 오인한 채 서명해 주었습니다.', {})],
-    [('그 서명은 ', {}), B('durable nonce'), (' 거래여서 만료되지 않았고, 미리 받아 둔 서명이 나중에 제출됐습니다.', {})],
+    [('프로그램 오류가 아니었습니다. 결재자 두 명이 내용을 잘못 알고 승인해 주었습니다.', {})],
+    [('그 서명은 ', {}), B('만료되지 않는 거래'), ('(durable nonce)여서, 미리 받아 둔 서명이 나중에 제출됐습니다.', {})],
     [('멀티시그는 한 명이 속아도 버팁니다. ', {}), BL('승인에 필요한 인원이 같은 요청에 함께 속을 때'), (' 뚫립니다.', {})],
 ], size=22, after=18)
 text(s, 92, 690, 1257, 50, '출처: BlockSec, "Drift Protocol Incident: Multisig Governance Compromise via Durable Nonce Exploitation" · CoinDesk 2026-04-05. 피해액은 출처에 따라 2.7억~2.853억 달러입니다.', size=14, color=GRAY)
 
 # 3. 빈틈과 차별점
-s = body[1]; header(s, 'Gap', '기존 도구가 비워 둔 자리', 3)
+s = nxt(); header(s, 'Gap', '기존 도구가 비워 둔 자리', pg())
 lead(s, [('보여 주는 도구는 있습니다. ', {}), BL('사람이 걸러 내는지 재는 도구'), ('는 없습니다', {})])
 cards = [
     ('있는 것', ['서명 내용을 풀어서 보여 주는 도구', '서명 전 거래 시뮬레이션', '감사받은 스마트 계약']),
@@ -199,7 +248,7 @@ for i, (h, items) in enumerate(cards):
 text(s, 92, 650, 1257, 60, '이더리움 계열에는 개인용 서명 훈련(Cyfrin wise-signer)이 있습니다. 저장소를 내려받아 확인한 결과 솔라나 문항과 팀 단위 지표는 없었습니다.', size=15, color=GRAY)
 
 # 4. 해결 방식
-s = body[2]; header(s, 'Solution', '어떻게 푸는가', 4)
+s = nxt(); header(s, 'Solution', '어떻게 푸는가', pg())
 lead(s, [BL('피싱 모의훈련'), ('을 서명 요청에 적용했습니다', {})])
 steps = [
     ('출제', '정상 요청과 악성 요청을 섞어 서명자에게 냅니다. 문제는 실제 형식의 솔라나 거래입니다.'),
@@ -222,7 +271,7 @@ for i, (h, d) in enumerate(metrics):
     text(s, 808, 334 + i * 115, 515, 105, [[BL(h)], d], size=19, after=2)
 
 # 5. 제품: 출제 화면
-s = body[3]; header(s, 'Product', '서명자가 보는 화면', 5)
+s = nxt(); header(s, 'Product', '서명자가 보는 화면', pg())
 lead(s, [('같은 요청, ', {}), BL('보이는 정보'), ('만 다릅니다', {})])
 pill(s, 92, 240, 150, '요약만')
 text(s, 254, 245, 440, 30, '"제안 42번 승인, 배포 설정 정리"', size=16, color=GRAY)
@@ -233,7 +282,7 @@ shot(s, 'q-m8-full.png', 749, 286, 600, 380, top=0.2)
 text(s, 92, 684, 1257, 60, '이 문제는 Drift 사고의 구조를 단순화한 것입니다. 승인 거래에는 제안 번호만 있고, 제안이 실제로 하는 일(업그레이드 권한 이전)은 따로 열어 봐야 보입니다.', size=16, color=GRAY)
 
 # 6. 제품: 팀 성적표
-s = body[4]; header(s, 'Scorecard', '관리자가 보는 화면', 6)
+s = nxt(); header(s, 'Scorecard', '관리자가 보는 화면', pg())
 lead(s, [('한 명씩은 잘해도, ', {}), BL('팀은 뚫릴 수 있습니다'), ('', {})])
 bullets(s, 92, 258, 520, 300, [
     '악성 요청마다 승인한 사람 수를 세고, 임계 인원(예: 5명 중 2명)에 닿았는지 봅니다.',
@@ -241,31 +290,32 @@ bullets(s, 92, 258, 520, 300, [
     '정상 요청을 막은 횟수도 같이 셉니다. 전부 거부하는 팀은 좋은 점수를 받지 못합니다.',
 ], size=20, after=16)
 box(s, 92, 610, 520, 70, fill=TINT)
-text(s, 112, 610, 480, 70, '오른쪽 화면은 설명용 가상 응답입니다. 실제 사람의 결과는 9쪽에 있습니다.', size=16, color=GRAY, anchor=MSO_ANCHOR.MIDDLE)
+text(s, 112, 610, 480, 70, '오른쪽 화면은 설명용 가상 응답입니다. 실제 사람의 결과는 11쪽에 있습니다.', size=16, color=GRAY, anchor=MSO_ANCHOR.MIDDLE)
 shot(s, 'team.png', 660, 250, 689, 480, top=0.2)
 
 # 7. 문제 묶음
-s = body[5]; header(s, 'Scenarios', '무엇을 출제하는가', 7)
-lead(s, [('솔라나 거래 형식으로 만든 ', {}), BL('악성 유형 8종'), ('', {})])
+s = nxt(); header(s, 'Scenarios', '무엇을 출제하는가', pg())
+lead(s, [('실제 거래 형식으로 만든 ', {}), BL('사기 요청 8종'), ('', {})])
 rows = [
-    ('만료 없는 사전 서명', 'AdvanceNonceAccount로 시작하는 거래. 서명을 받아 둔 사람이 원하는 때 제출'),
-    ('사전 서명한 Squads 제안 승인', 'nonce + Squads v4 ProposalApprove. 제안 내용은 업그레이드 권한 이전'),
-    ('계정 소유 프로그램 변경', 'System Program Assign. 송금은 없지만 통제권이 넘어감'),
-    ('토큰 계정 주인 변경', 'SPL Token SetAuthority(AccountOwner)'),
-    ('무제한 위임', 'SPL Token Approve, 한도 u64 최댓값'),
-    ('업그레이드 권한 이전', 'BPF Upgradeable Loader SetAuthority'),
-    ('끼워 넣은 추가 명령', '정상 송금 뒤 두 번째 송금. 공유된 해시와 서명 화면 해시가 다름'),
-    ('닮은 주소 수취인', '주소록 주소와 앞 4자·뒤 3자가 같은 다른 주소'),
+    ('유효 기간 없는 사전 승인', '승인해 두면 상대가 몇 달 뒤에라도 원하는 때에 실행할 수 있습니다', 'durable nonce'),
+    ('미리 승인하는 안건', '안건 번호만 보이고, 실제 내용은 서비스 관리 권한을 넘기는 것입니다', 'nonce + Squads ProposalApprove'),
+    ('계좌 통제권 넘기기', '돈은 그대로지만 계좌를 움직이는 주체가 바뀝니다', 'System Assign'),
+    ('코인 계좌 주인 바꾸기', '계좌의 주인을 다른 주소로 바꿉니다', 'SPL SetAuthority'),
+    ('무제한 인출 허락', '남이 내 계좌에서 한도 없이 꺼내 갈 수 있게 허락합니다', 'SPL Approve (u64 최댓값)'),
+    ('서비스 관리 권한 넘기기', '프로그램을 마음대로 고칠 수 있는 권한을 넘깁니다', 'Upgradeable Loader SetAuthority'),
+    ('몰래 끼워 넣은 송금', '정상 송금 뒤에 송금이 하나 더 들어 있습니다', '명령 2개 · 해시 불일치'),
+    ('닮은 주소로 송금', '아는 주소와 앞 4자·뒤 3자가 같은 가짜 주소입니다', 'look-alike address'),
 ]
-for i, (a, b) in enumerate(rows):
+for i, (a, b, c) in enumerate(rows):
     y = 240 + i * 50
     box(s, 92, y, 1257, 44, fill=TINT if i % 2 == 0 else WHITE, radius=0.2)
-    text(s, 116, y, 380, 44, a, size=18, font='Pretendard Bold', color=BLUE, anchor=MSO_ANCHOR.MIDDLE)
-    text(s, 500, y, 830, 44, b, size=17, anchor=MSO_ANCHOR.MIDDLE)
+    text(s, 116, y, 300, 44, a, size=18, font='Pretendard Bold', color=BLUE, anchor=MSO_ANCHOR.MIDDLE)
+    text(s, 420, y, 600, 44, b, size=17, anchor=MSO_ANCHOR.MIDDLE)
+    text(s, 1030, y, 300, 44, c, size=13, color=GRAY, font='Consolas', anchor=MSO_ANCHOR.MIDDLE, align=PP_ALIGN.RIGHT)
 text(s, 92, 652, 1257, 80, '정상 요청 6종도 섞습니다(우선 수수료, 메모, 위임 해제, 공지된 Squads 제안 승인 등). 낯설다는 이유만으로 거부하면 틀립니다. 문제 화면에는 주소록 이름표가 붙지 않고 순서는 매번 섞입니다. 검증 스크립트가 거래 바이트를 다시 풀어 화면 내용과 대조합니다(187항목).', size=16, color=GRAY)
 
 # 8. 솔라나 프로그램
-s = body[6]; header(s, 'On-chain', '솔라나를 어디에 쓰는가', 8)
+s = nxt(); header(s, 'On-chain', '솔라나를 어디에 쓰는가', pg())
 lead(s, [('정답표는 해시로 먼저 올리고, ', {}), BL('채점은 체인이 합니다'), ('', {})])
 ix = [
     ('create_drill', '정답표의 해시, 문제 묶음 해시, 임계 인원을 기록'),
@@ -290,7 +340,7 @@ for i, (h, v) in enumerate(info):
 text(s, 768, 575, 560, 110, ['Anchor 없이 작성한 Rust 프로그램 · SBPF v3 빌드', '훈련 1회 = 거래 7건 (열기 1, 응답 5, 공개 1)', '체인이 계산한 값이 브라우저 채점과 일치'], size=17, color=WHITE, after=4)
 
 # 9. 시범 측정
-s = body[7]; header(s, 'Traction', '실제 사람으로 돌려 본 결과', 9)
+s = nxt(); header(s, 'Traction', '실제 사람으로 돌려 본 결과', pg())
 lead(s, [('비전문가 5명: 악성 8건 ', {}), BL('전부'), ('에 2명 이상이 승인했습니다', {})])
 stats = [('8 / 8', '동시 놓침', '임계 2명 기준'), ('63%', '악성 요청 승인', '40회 중 25회'), ('43%', '정상 요청 거부', '30회 중 13회')]
 for i, (n, h, d) in enumerate(stats):
@@ -314,7 +364,7 @@ bullets(s, 788, 334, 535, 370, [
 ], size=19, after=12)
 
 # 10. 대상과 사업 모델
-s = body[8]; header(s, 'Market', '누가 쓰는가', 10)
+s = nxt(); header(s, 'Market', '누가 쓰는가', pg())
 lead(s, [('금고를 ', {}), BL('여러 명이 지키는 팀'), ('이면 모두 대상입니다', {})])
 cols = [
     ('누구에게', ['프로토콜 보안위원회', 'DAO·재단 금고 운영팀', '수탁 사업자']),
@@ -330,7 +380,7 @@ box(s, 92, 615, 1257, 80, fill=BLUE)
 text(s, 122, 615, 1200, 80, '아직 접촉한 고객은 없습니다. 위 대상과 수익 모델은 검증 전 가정입니다.', size=20, color=WHITE, font='Pretendard Bold', anchor=MSO_ANCHOR.MIDDLE)
 
 # 11. 한계와 다음 단계
-s = body[9]; header(s, 'Limits & Next', '한계와 다음 단계', 11)
+s = nxt(); header(s, 'Limits & Next', '한계와 다음 단계', pg())
 lead(s, [('지금 ', {}), BL('되는 것과 안 되는 것'), ('을 구분해 말씀드립니다', {})])
 box(s, 92, 250, 610, 380, fill=TINT)
 pill(s, 120, 276, 110, '한계')
