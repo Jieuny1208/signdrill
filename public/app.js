@@ -10,9 +10,12 @@ const store = {
 
 let DATA = null;
 let SCN = [];
-const run = { name: '', mode: 'summary', i: 0, answers: {}, revealed: false, order: [] };
+const run = { name: '', mode: 'summary', i: 0, answers: {}, revealed: false, order: [], pick: {} };
 const shuffled = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const byId = (id) => SCN.find((s) => s.id === id);
+// 유형마다 변형 문제가 있다. 0번은 기본 문제, 1번부터는 변형. 훈련을 시작할 때 유형별로 하나를 뽑는다.
+const problem = (id) => { const k = run.pick[id] ?? 0; return k === 0 ? byId(id) : DATA.variants[id][k - 1]; };
+const drawPicks = () => Object.fromEntries(SCN.map((s) => [s.id, Math.floor(Math.random() * (1 + (DATA.variants?.[s.id]?.length ?? 0)))]));
 const team = { threshold: 2, signers: [], isExample: false, error: '' };
 
 // ---------- 공통 조각 ----------
@@ -118,7 +121,7 @@ function viewHome(q) {
     e.preventDefault();
     run.name = document.getElementById('name').value.trim() || '이름 없는 서명자';
     run.mode = new FormData(e.target).get('mode');
-    run.i = 0; run.answers = {}; run.revealed = false; run.order = shuffled(SCN.map((s) => s.id));
+    run.i = 0; run.answers = {}; run.revealed = false; run.order = shuffled(SCN.map((s) => s.id)); run.pick = drawPicks();
     location.hash = '#/drill';
   });
 }
@@ -127,7 +130,7 @@ function viewHome(q) {
 function viewDrill() {
   if (!run.name) { location.hash = '#/'; return; }
   if (run.i >= run.order.length) { finish(); return; }
-  const s = byId(run.order[run.i]);
+  const s = problem(run.order[run.i]);
   const bar = `<div class="progress" aria-label="진행 ${run.i + 1}/${SCN.length}">${run.order.map((_, k) => `<i class="${k < run.i || (k === run.i && run.revealed) ? 'done' : ''}"></i>`).join('')}</div>`;
   if (!run.revealed) {
     app.innerHTML = `${bar}
@@ -168,7 +171,7 @@ function viewDrill() {
 function finish() {
   const attempt = (store.get('sd:attempt') ?? 0) + 1;   // 이 브라우저에서 몇 번째로 끝까지 풀었는지
   store.set('sd:attempt', attempt);
-  const result = { name: run.name, mode: run.mode, answers: { ...run.answers }, attempt, sent: null };
+  const result = { name: run.name, mode: run.mode, answers: { ...run.answers }, attempt, sent: null, v: SCN.map((s) => run.pick[s.id] ?? 0).join('') };
   store.set('sd:last', result);
   location.hash = '#/result';
 }
@@ -192,11 +195,11 @@ function deviceId() {
   if (!d) { d = Math.random().toString(36).slice(2, 10); store.set('sd:device', d); }
   return d;
 }
-async function submitResult(code, attempt) {
+async function submitResult(code, attempt, picks) {
   const w = await loadWeb3();
   const payer = w.Keypair.fromSecretKey(Uint8Array.from(COLLECTOR_SECRET));
   const conn = new w.Connection(RPC, 'confirmed');
-  const memo = `${code}|a=${attempt}|d=${deviceId()}`;
+  const memo = `${code}|a=${attempt}|d=${deviceId()}|v=${picks ?? ''}`;   // v = 유형별로 어떤 변형 문제가 나왔는지
   const tx = new w.Transaction().add(new w.TransactionInstruction({
     programId: new w.PublicKey(MEMO_PROGRAM), keys: [], data: new TextEncoder().encode(memo),
   }));
@@ -208,7 +211,7 @@ async function submitResult(code, attempt) {
 
 // ---------- 화면: 제출 현황 (관리자용) ----------
 // 자동 제출된 결과를 devnet에서 직접 읽어 보여 준다. 한 기기에서 여러 번 풀었으면 첫 시도만 센다.
-const LIVE_SINCE = Date.parse('2026-12-08T18:56:00Z') / 1000;   // 자동 제출을 배포한 시각. 그 전의 시험 제출은 뺀다.
+const LIVE_SINCE = Date.parse('2026-12-08T19:18:45Z') / 1000;   // 변형 문제를 배포한 시각. 그 전의 제출은 조건이 달라 뺀다.
 async function fetchSubmissions() {
   const res = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [COLLECTOR_ADDRESS, { limit: 1000 }] }) });
@@ -303,7 +306,7 @@ function viewResult() {
   const status = document.getElementById('submit-status');
   const done = (sig) => { status.innerHTML = `<b>결과가 자동으로 제출됐습니다.</b> 따로 보내실 것은 없습니다. 참여해 주셔서 감사합니다. <a href="${explorer('tx', sig)}" target="_blank" rel="noopener">제출 기록 보기</a>`; };
   if (r.sent) done(r.sent);
-  else submitResult(code, r.attempt ?? 1).then((sig) => { r.sent = sig; store.set('sd:last', r); done(sig); })
+  else submitResult(code, r.attempt ?? 1, r.v).then((sig) => { r.sent = sig; store.set('sd:last', r); done(sig); })
     .catch(() => { status.innerHTML = '<b>자동 제출에 실패했습니다.</b> 아래 결과 코드를 복사해 관리자에게 보내 주세요.'; });
   document.getElementById('copy').addEventListener('click', async (e) => {
     try { await navigator.clipboard.writeText(code); e.target.textContent = '복사됨'; } catch { e.target.textContent = '직접 선택해 복사하세요'; }
@@ -513,6 +516,7 @@ function route() {
   if (key === 'shot') { // 장표·영상용: 특정 문제의 특정 화면을 바로 연다. 예: #/shot?id=m8&mode=full&reveal=1
     run.name = '서명자 A'; run.mode = MODES[q.get('mode')] ? q.get('mode') : 'full';
     run.order = [q.get('id') ?? 'm8', ...SCN.map((s) => s.id).filter((id) => id !== q.get('id'))]; run.i = 0;
+    run.pick = { [run.order[0]]: Number(q.get('v') ?? 0) };
     run.revealed = q.get('reveal') === '1'; run.answers = run.revealed ? { [run.order[0]]: q.get('a') ?? 'approve' } : {};
     viewDrill(); return;
   }

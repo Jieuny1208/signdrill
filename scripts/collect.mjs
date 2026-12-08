@@ -15,7 +15,7 @@ import { COLLECTOR_ADDRESS } from '../public/collector.js';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const since = opt('--since') ? Date.parse(opt('--since')) / 1000 : 0;
+const since = Date.parse(opt('--since', '2026-12-08T19:18:45Z')) / 1000;   // 기본값: 변형 문제를 배포한 시각
 const out = opt('--out', 'submission/collected_codes.txt');
 const scenarios = JSON.parse(readFileSync(path.join(root, 'public', 'scenarios.json'), 'utf8')).scenarios;
 

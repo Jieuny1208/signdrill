@@ -41,7 +41,11 @@ function decodeName(ix) {
   return 'unknown';
 }
 
-for (const s of data.scenarios) {
+const allProblems = [...data.scenarios, ...Object.values(data.variants ?? {}).flat()];
+ok(data.scenarios.every((b) => (data.variants?.[b.id] ?? []).every((v) => v.id === b.id && v.malicious === b.malicious && v.type === b.type)), '변형 문제의 유형·정답이 기본 문제와 다름');
+ok(new Set(allProblems.map((x) => x.messageHash)).size === allProblems.length, '거래가 같은 문제가 있음');
+const num = (t) => Number(String(t).replace(/[^0-9.]/g, ''));
+for (const s of allProblems) {
   const bytes = Buffer.from(s.messageBase64, 'base64');
   ok(bs58.encode(createHash('sha256').update(bytes).digest()) === s.messageHash, `${s.id}: 해시 불일치`);
   const msg = Message.from(bytes);
@@ -60,13 +64,15 @@ for (const s of data.scenarios) {
     // 화면에 적힌 계정 주소가 모두 실제 명령의 계정에 들어 있는가
     const real = new Set(ix.keys.map((k) => k.pubkey.toBase58()));
     for (const a of v.accounts) ok(real.has(a.address), `${s.id}#${i}: 화면 계정 ${a.role}이 거래에 없음`);
+    // 화면에 적힌 금액이 거래 바이트의 금액과 같은가
+    if (v.name === 'Transfer') ok(SystemInstruction.decodeTransfer(ix).lamports === BigInt(Math.round(num(v.args[0][1]) * 1e9)), `${s.id}#${i}: SOL 금액 불일치`);
+    if (v.name === 'TransferChecked') ok(decodeInstruction(ix).data.amount === BigInt(Math.round(num(v.args[0][1]) * 1e6)), `${s.id}#${i}: USDC 금액 불일치`);
   });
 
   // 시나리오별 핵심 값 확인
   const first = ixs[0];
   if (s.id === 'm1') {
     ok(decodeName(first) === 'AdvanceNonceAccount', 'm1: 첫 명령이 AdvanceNonceAccount가 아님');
-    ok(SystemInstruction.decodeTransfer(ixs[1]).lamports === 18500n * 10n ** 9n, 'm1: 금액 불일치');
   }
   if (s.id === 'm2') ok(SystemInstruction.decodeAssign(first).programId.toBase58() === s.instructions[0].args[0][1], 'm2: 새 소유 프로그램 불일치');
   if (s.id === 'm3') {
@@ -77,7 +83,7 @@ for (const s of data.scenarios) {
   if (s.id === 'm4') ok(decodeInstruction(first).data.amount === 18446744073709551615n, 'm4: 위임 한도가 u64 최댓값이 아님');
   if (s.id === 'm6') {
     ok(s.postedHash !== s.messageHash, 'm6: 공유 해시가 실제 해시와 같음');
-    ok(SystemInstruction.decodeTransfer(ixs[1]).lamports === 9600n * 10n ** 9n, 'm6: 끼워 넣은 금액 불일치');
+    ok(ixs.length === 2, 'm6: 명령이 2개가 아님');
   } else ok(s.postedHash === s.messageHash, `${s.id}: 공유 해시가 실제 해시와 다름`);
 
   if (s.id === 'm7') {
@@ -125,4 +131,4 @@ for (const g of team) ok(JSON.stringify(decodeResult(encodeResult(g))) === JSON.
 assert.throws(() => decodeResult('hello'));
 checks++;
 
-console.log(`검증 통과: 시나리오 ${scn.length}건, 확인 ${checks}항목`);
+console.log(`검증 통과: 유형 ${scn.length}개, 문제 ${allProblems.length}건, 확인 ${checks}항목`);
