@@ -1,0 +1,363 @@
+# "발표자료 테마.pptx"를 바탕으로 SignDrill 소개서 PPT를 만든다.
+#   python build_pptx.py
+# 테마의 표지와 본문 머리글(제목 줄, 구분선, 쪽 번호)을 그대로 쓰고, 본문만 새로 채운다.
+import copy, os, sys
+from pptx import Presentation
+from pptx.util import Pt
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.oxml.ns import qn
+from lxml import etree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.join(HERE, '..', '..', '발표자료 테마.pptx')
+OUT = os.path.join(HERE, 'SignDrill_소개서.pptx')
+SHOTS = os.path.join(HERE, 'shots')
+
+BLUE = RGBColor(0x1D, 0x46, 0xF2)
+INK = RGBColor(0x2B, 0x2B, 0x2B)
+GRAY = RGBColor(0x57, 0x57, 0x59)
+WHITE = RGBColor(0xF9, 0xFA, 0xFD)
+TINT = RGBColor(0xE9, 0xEE, 0xFE)   # 옅은 파랑 카드
+RED = RGBColor(0xD9, 0x2D, 0x20)
+
+prs = Presentation(SRC)
+
+
+def set_font(run, name, size, color, bold=None):
+    f = run.font
+    f.name = name; f.size = Pt(size); f.color.rgb = color
+    if bold is not None: f.bold = bold
+    rPr = run._r.get_or_add_rPr()
+    for tag in ('a:ea', 'a:cs'):
+        el = rPr.find(qn(tag))
+        if el is None:
+            el = etree.SubElement(rPr, qn(tag))
+        el.set('typeface', name)
+
+
+def text(slide, x, y, w, h, paras, size=18, color=INK, font='Pretendard Medium', align=PP_ALIGN.LEFT,
+         anchor=MSO_ANCHOR.TOP, spacing=1.25, after=0):
+    """paras: 문자열 또는 [문단...]. 문단은 문자열이거나 [(글, {옵션})...] 런 목록."""
+    tb = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
+    tf = tb.text_frame; tf.word_wrap = True; tf.vertical_anchor = anchor
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    if isinstance(paras, str): paras = [paras]
+    for i, p in enumerate(paras):
+        para = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        para.alignment = align; para.line_spacing = spacing; para.space_after = Pt(after)
+        runs = [(p, {})] if isinstance(p, str) else p
+        for t, o in runs:
+            r = para.add_run(); r.text = t
+            set_font(r, o.get('font', font), o.get('size', size), o.get('color', color))
+    return tb
+
+
+def box(slide, x, y, w, h, fill=TINT, radius=0.08, line=None):
+    s = slide.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Pt(x), Pt(y), Pt(w), Pt(h))
+    s.adjustments[0] = radius
+    s.fill.solid(); s.fill.fore_color.rgb = fill
+    if line is None: s.line.fill.background()
+    else: s.line.color.rgb = line; s.line.width = Pt(1.25)
+    s.shadow.inherit = False
+    return s
+
+
+def pill(slide, x, y, w, label, fill=BLUE, color=WHITE, h=34, size=17):
+    s = box(slide, x, y, w, h, fill=fill, radius=0.5)
+    tf = s.text_frame; tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    p = tf.paragraphs[0]; p.alignment = PP_ALIGN.CENTER
+    r = p.add_run(); r.text = label; set_font(r, 'Pretendard Bold', size, color)
+    return s
+
+
+def circle_num(slide, x, y, n, d=44):
+    s = slide.shapes.add_shape(MSO_SHAPE.OVAL, Pt(x), Pt(y), Pt(d), Pt(d))
+    s.fill.solid(); s.fill.fore_color.rgb = BLUE; s.line.fill.background(); s.shadow.inherit = False
+    tf = s.text_frame; tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    p = tf.paragraphs[0]; p.alignment = PP_ALIGN.CENTER
+    r = p.add_run(); r.text = str(n); set_font(r, 'Poppins SemiBold', 20, WHITE)
+
+
+def bullets(slide, x, y, w, h, items, size=19, color=INK, after=10):
+    paras = [[('•	', {'color': BLUE, 'font': 'Pretendard Bold'})] + (it if isinstance(it, list) else [(it, {})]) for it in items]
+    tb = text(slide, x, y, w, h, paras, size=size, color=color, after=after)
+    ind = int(size * 1.0 * 12700)
+    for para in tb.text_frame.paragraphs:   # 내어쓰기: 둘째 줄부터 글머리표 뒤에 맞춘다
+        pPr = para._p.get_or_add_pPr(); pPr.set('marL', str(ind)); pPr.set('indent', str(-ind))
+    return tb
+
+
+def shot(slide, name, x, y, w, h, top=0.0):
+    """스크린샷을 (w,h) 틀에 맞춰 잘라 넣는다. top = 위에서 잘라낼 비율."""
+    from PIL import Image
+    path = os.path.join(SHOTS, name)
+    iw, ih = Image.open(path).size
+    vis = (h / w) * iw / ih            # 틀에 보일 세로 비율
+    vis = min(vis, 1 - top)
+    pic = slide.shapes.add_picture(path, Pt(x), Pt(y), Pt(w), Pt(w * ih * vis / iw))
+    pic.crop_top = top; pic.crop_bottom = 1 - top - vis
+    pic.line.color.rgb = RGBColor(0xC9, 0xD3, 0xF7); pic.line.width = Pt(1)
+    return pic
+
+
+B = lambda t: (t, {'font': 'Pretendard Bold'})
+BL = lambda t: (t, {'font': 'Pretendard Bold', 'color': BLUE})
+MONO = lambda t: (t, {'font': 'Consolas'})
+
+
+def header(slide, en, ko, page):
+    """본문 슬라이드에서 머리글만 남기고 나머지를 지운 뒤 제목을 바꾼다."""
+    keep = []
+    for sh in list(slide.shapes):
+        top, bottom = sh.top / 12700, (sh.top + sh.height) / 12700
+        if bottom <= 145 and top < 125: keep.append(sh)
+        else: sh._element.getparent().remove(sh._element)
+    title = next(s for s in keep if s.has_text_frame and s.text_frame.paragraphs[0].runs and s.text_frame.paragraphs[0].runs[0].font.name == 'Poppins Bold')
+    sub = next(s for s in keep if s.has_text_frame and s is not title and s.left / 12700 < 900)
+    pg = next(s for s in keep if s.has_text_frame and s.left / 12700 > 1200)
+    title.text_frame.paragraphs[0].runs[0].text = en
+    title.text_frame.word_wrap = False
+    width = sum(26.5 if c.isupper() or c in 'mw&' else 12 if c in 'ilt/ ' else 23.5 for c in en)   # Poppins Bold 40pt 근사
+    title.width = Pt(width + 12)
+    sub.text_frame.paragraphs[0].runs[0].text = ko
+    sub.text_frame.word_wrap = False
+    sub.left = title.left + title.width + Pt(8); sub.width = Pt(500)
+    runs = [r for p in pg.text_frame.paragraphs for r in p.runs]
+    runs[0].text = 'SignDrill'; runs[-1].text = f'{page:02d} page'
+    for r in runs[1:-1]: r.text = ''
+
+
+def lead(slide, parts, y=165, size=32):
+    return text(slide, 92, y, 1257, 50, [parts], size=size, color=INK, font='Pretendard Bold')
+
+
+# ---------- 표지 ----------
+s = prs.slides[0]
+for sh in list(s.shapes):
+    if not sh.has_text_frame:
+        if sh.name == 'Picture 6': sh._element.getparent().remove(sh._element)   # 테마 회사 로고
+        continue
+    t = sh.text_frame.text
+    rs = [r for p in sh.text_frame.paragraphs for r in p.runs]
+    if t.startswith('IR Deck'):
+        rs[0].text = 'SignDrill'; rs[0].font.size = Pt(118); sh.width = Pt(760); sh.text_frame.word_wrap = False
+    elif '20페이지' in t:
+        rs[0].text = '멀티시그 서명자를 위한 서명 모의훈련'; sh.width = Pt(640); sh.text_frame.word_wrap = False
+        rs[0].font.size = Pt(30)
+    elif t.startswith('Presenter'):
+        rs[0].text = 'Team / 부기온앤온'; rs[-1].text = 'Date / 2026.12.09'
+        for r in rs[1:-1]: r.text = ''
+        sh.width = Pt(240)
+    elif t.startswith('MIRIH'):
+        rs[0].text = 'Busan Blockchain'; rs[-1].text = 'Hackathon 2026'
+        for r in rs[1:-1]: r.text = ''
+        sh.left = Pt(1190); sh.width = Pt(190)
+        for p in sh.text_frame.paragraphs: p.alignment = PP_ALIGN.RIGHT
+    elif t == 'Journey': rs[0].text = 'Solana'
+    elif t == 'Innovation': rs[0].text = 'Security'
+text(s, 108, 452, 520, 80, ['Secure the Chain 트랙', 'signdrill.vercel.app  ·  github.com/Jieuny1208/signdrill'], size=18, color=GRAY, after=4)
+
+# ---------- 본문: 테마의 본문 슬라이드 10장을 틀로 쓴다 ----------
+slides = list(prs.slides)
+body = slides[2:12]   # 3~12번 슬라이드
+
+# 2. 문제
+s = body[0]; header(s, 'Problem', '무엇이 문제인가', 2)
+lead(s, [BL('2.8억 달러'), ('는 코드가 아니라 ', {}), BL('서명 두 번'), ('에서 빠져나갔습니다', {})])
+box(s, 92, 250, 430, 400, fill=BLUE)
+text(s, 92, 290, 430, 150, '2 / 5', size=120, color=WHITE, font='Poppins Bold', align=PP_ALIGN.CENTER)
+text(s, 122, 480, 370, 130, ['Drift 보안위원회 서명자 다섯 명 중', '속은 사람의 수이자', '승인에 필요한 인원'], size=22, color=WHITE, align=PP_ALIGN.CENTER, spacing=1.3)
+bullets(s, 580, 258, 770, 400, [
+    [B('2026년 4월 1일'), (', Drift Protocol에서 약 2.7~2.85억 달러가 유출됐습니다.', {})],
+    [('스마트 계약 결함이 아니었습니다. 서명자 두 명이 내용을 오인한 채 서명해 주었습니다.', {})],
+    [('그 서명은 ', {}), B('durable nonce'), (' 거래여서 만료되지 않았고, 미리 받아 둔 서명이 나중에 제출됐습니다.', {})],
+    [('멀티시그는 한 명이 속아도 버팁니다. ', {}), BL('승인에 필요한 인원이 같은 요청에 함께 속을 때'), (' 뚫립니다.', {})],
+], size=22, after=18)
+text(s, 92, 690, 1257, 50, '출처: BlockSec, "Drift Protocol Incident: Multisig Governance Compromise via Durable Nonce Exploitation" · CoinDesk 2026-04-05. 피해액은 출처에 따라 2.7억~2.853억 달러입니다.', size=14, color=GRAY)
+
+# 3. 빈틈과 차별점
+s = body[1]; header(s, 'Gap', '기존 도구가 비워 둔 자리', 3)
+lead(s, [('보여 주는 도구는 있습니다. ', {}), BL('사람이 걸러 내는지 재는 도구'), ('는 없습니다', {})])
+cards = [
+    ('있는 것', ['서명 내용을 풀어서 보여 주는 도구', '서명 전 거래 시뮬레이션', '감사받은 스마트 계약']),
+    ('없는 것', ['서명자가 악성 요청을 실제로 걸러 내는지 재는 방법', '한 명이 아니라 팀 단위로 재는 지표']),
+    ('SignDrill', ['피싱 메일 모의훈련을 서명 요청에 적용', '임계 인원이 함께 속은 횟수를 측정', '솔라나 고유 명령과 Squads 구조로 출제']),
+]
+for i, (h, items) in enumerate(cards):
+    x = 92 + i * 425
+    last = i == 2
+    box(s, x, 255, 405, 360, fill=BLUE if last else TINT)
+    pill(s, x + 28, 280, 130, h, fill=WHITE if last else BLUE, color=BLUE if last else WHITE)
+    bullets(s, x + 28, 340, 350, 260, items, size=21, color=WHITE if last else INK, after=14)
+    if last:
+        for sh in list(s.shapes)[-1:]:
+            for p in sh.text_frame.paragraphs: p.runs[0].font.color.rgb = WHITE
+text(s, 92, 650, 1257, 60, '이더리움 계열에는 개인용 서명 훈련(Cyfrin wise-signer)이 있습니다. 저장소를 내려받아 확인한 결과 솔라나 문항과 팀 단위 지표는 없었습니다.', size=15, color=GRAY)
+
+# 4. 해결 방식
+s = body[2]; header(s, 'Solution', '어떻게 푸는가', 4)
+lead(s, [BL('피싱 모의훈련'), ('을 서명 요청에 적용했습니다', {})])
+steps = [
+    ('출제', '정상 요청과 악성 요청을 섞어 서명자에게 냅니다. 문제는 실제 형식의 솔라나 거래입니다.'),
+    ('판단', '서명자는 승인 또는 거부를 고릅니다. 실제 키나 지갑은 쓰지 않습니다.'),
+    ('기록', '응답을 솔라나 프로그램에 기록합니다. 정답표는 해시로만 올라가 있어 훈련 중에는 볼 수 없습니다.'),
+    ('채점', '정답표를 공개하면 프로그램이 해시와 대조하고 팀 성적을 계산합니다.'),
+]
+for i, (h, d) in enumerate(steps):
+    y = 258 + i * 112
+    circle_num(s, 92, y, i + 1)
+    text(s, 152, y - 2, 560, 100, [[B(h)], d], size=19, after=2)
+box(s, 780, 250, 569, 440, fill=TINT)
+pill(s, 808, 276, 130, '재는 것')
+metrics = [
+    ('동시 놓침', '악성 요청 하나에 임계 인원 이상이 승인한 수. 실제였다면 실행됐을 요청입니다.'),
+    ('업무 멈춤', '정상 요청에 승인이 모자란 수. 무조건 거부하는 팀을 가려냅니다.'),
+    ('표시 방식별 놓침', '요약만, 해시만, 명령 전체가 보일 때 악성 요청을 승인한 비율.'),
+]
+for i, (h, d) in enumerate(metrics):
+    text(s, 808, 334 + i * 115, 515, 105, [[BL(h)], d], size=19, after=2)
+
+# 5. 제품: 출제 화면
+s = body[3]; header(s, 'Product', '서명자가 보는 화면', 5)
+lead(s, [('같은 요청, ', {}), BL('보이는 정보'), ('만 다릅니다', {})])
+pill(s, 92, 240, 150, '요약만')
+text(s, 254, 245, 440, 30, '"제안 42번 승인, 배포 설정 정리"', size=16, color=GRAY)
+shot(s, 'q-m8-summary.png', 92, 286, 600, 380, top=0.08)
+pill(s, 749, 240, 190, '명령 목록 전체')
+text(s, 951, 245, 400, 30, '만료 없는 nonce + Squads 제안 승인', size=16, color=GRAY)
+shot(s, 'q-m8-full.png', 749, 286, 600, 380, top=0.2)
+text(s, 92, 684, 1257, 60, '이 문제는 Drift 사고의 구조를 단순화한 것입니다. 승인 거래에는 제안 번호만 있고, 제안이 실제로 하는 일(업그레이드 권한 이전)은 따로 열어 봐야 보입니다.', size=16, color=GRAY)
+
+# 6. 제품: 팀 성적표
+s = body[4]; header(s, 'Scorecard', '관리자가 보는 화면', 6)
+lead(s, [('한 명씩은 잘해도, ', {}), BL('팀은 뚫릴 수 있습니다'), ('', {})])
+bullets(s, 92, 258, 520, 300, [
+    '악성 요청마다 승인한 사람 수를 세고, 임계 인원(예: 5명 중 2명)에 닿았는지 봅니다.',
+    [('오른쪽 예시 팀에서 다섯 명의 개인 정답률은 71~93%입니다. 그런데 악성 요청 8건 중 ', {}), BL('3건'), ('이 두 명 이상의 승인을 받았습니다.', {})],
+    '정상 요청을 막은 횟수도 같이 셉니다. 전부 거부하는 팀은 좋은 점수를 받지 못합니다.',
+], size=20, after=16)
+box(s, 92, 610, 520, 70, fill=TINT)
+text(s, 112, 610, 480, 70, '오른쪽 화면은 설명용 가상 응답입니다. 실제 사람의 결과는 9쪽에 있습니다.', size=16, color=GRAY, anchor=MSO_ANCHOR.MIDDLE)
+shot(s, 'team.png', 660, 250, 689, 480, top=0.2)
+
+# 7. 문제 묶음
+s = body[5]; header(s, 'Scenarios', '무엇을 출제하는가', 7)
+lead(s, [('솔라나 거래 형식으로 만든 ', {}), BL('악성 유형 8종'), ('', {})])
+rows = [
+    ('만료 없는 사전 서명', 'AdvanceNonceAccount로 시작하는 거래. 서명을 받아 둔 사람이 원하는 때 제출'),
+    ('사전 서명한 Squads 제안 승인', 'nonce + Squads v4 ProposalApprove. 제안 내용은 업그레이드 권한 이전'),
+    ('계정 소유 프로그램 변경', 'System Program Assign. 송금은 없지만 통제권이 넘어감'),
+    ('토큰 계정 주인 변경', 'SPL Token SetAuthority(AccountOwner)'),
+    ('무제한 위임', 'SPL Token Approve, 한도 u64 최댓값'),
+    ('업그레이드 권한 이전', 'BPF Upgradeable Loader SetAuthority'),
+    ('끼워 넣은 추가 명령', '정상 송금 뒤 두 번째 송금. 공유된 해시와 서명 화면 해시가 다름'),
+    ('닮은 주소 수취인', '주소록 주소와 앞 4자·뒤 3자가 같은 다른 주소'),
+]
+for i, (a, b) in enumerate(rows):
+    y = 240 + i * 50
+    box(s, 92, y, 1257, 44, fill=TINT if i % 2 == 0 else WHITE, radius=0.2)
+    text(s, 116, y, 380, 44, a, size=18, font='Pretendard Bold', color=BLUE, anchor=MSO_ANCHOR.MIDDLE)
+    text(s, 500, y, 830, 44, b, size=17, anchor=MSO_ANCHOR.MIDDLE)
+text(s, 92, 652, 1257, 80, '정상 요청 6종도 섞습니다(우선 수수료, 메모, 위임 해제, 공지된 Squads 제안 승인 등). 낯설다는 이유만으로 거부하면 틀립니다. 문제 화면에는 주소록 이름표가 붙지 않고 순서는 매번 섞입니다. 검증 스크립트가 거래 바이트를 다시 풀어 화면 내용과 대조합니다(187항목).', size=16, color=GRAY)
+
+# 8. 솔라나 프로그램
+s = body[6]; header(s, 'On-chain', '솔라나를 어디에 쓰는가', 8)
+lead(s, [('정답표는 해시로 먼저 올리고, ', {}), BL('채점은 체인이 합니다'), ('', {})])
+ix = [
+    ('create_drill', '정답표의 해시, 문제 묶음 해시, 임계 인원을 기록'),
+    ('record_response', '서명자별 승인·거부 비트를 기록. 이름 대신 가명 해시만 올라감'),
+    ('finalize', '공개한 정답표를 해시와 대조한 뒤 동시 놓침과 업무 멈춤을 계산'),
+]
+for i, (h, d) in enumerate(ix):
+    y = 260 + i * 105
+    circle_num(s, 92, y, i + 1)
+    text(s, 152, y - 2, 530, 95, [[(h, {'font': 'Consolas', 'color': BLUE, 'size': 21})], d], size=19, after=2)
+box(s, 92, 590, 600, 110, fill=TINT)
+text(s, 116, 590, 552, 110, '훈련 중에는 체인에서 정답을 볼 수 없고, 응답이 모인 뒤에 정답표를 바꿔 성적을 고칠 수도 없습니다.', size=18, anchor=MSO_ANCHOR.MIDDLE)
+box(s, 740, 250, 609, 450, fill=BLUE)
+pill(s, 768, 276, 190, '배포 정보 (devnet)', fill=WHITE, color=BLUE)
+info = [
+    ('프로그램 주소', 'GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR'),
+    ('시범 측정 훈련 계정', '51M2TKirBFmXkMpdKcvwvG81bt72Q42yumTZHCvL6eG2'),
+    ('예시 팀 훈련 계정', '2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ'),
+]
+for i, (h, v) in enumerate(info):
+    text(s, 768, 330 + i * 78, 560, 70, [[(h, {'font': 'Pretendard Bold', 'size': 17})], [(v, {'font': 'Consolas', 'size': 16})]], color=WHITE, after=2)
+text(s, 768, 575, 560, 110, ['Anchor 없이 작성한 Rust 프로그램 · SBPF v3 빌드', '훈련 1회 = 거래 7건 (열기 1, 응답 5, 공개 1)', '체인이 계산한 값이 브라우저 채점과 일치'], size=17, color=WHITE, after=4)
+
+# 9. 시범 측정
+s = body[7]; header(s, 'Traction', '실제 사람으로 돌려 본 결과', 9)
+lead(s, [('비전문가 5명: 악성 8건 ', {}), BL('전부'), ('에 2명 이상이 승인했습니다', {})])
+stats = [('8 / 8', '동시 놓침', '임계 2명 기준'), ('63%', '악성 요청 승인', '40회 중 25회'), ('43%', '정상 요청 거부', '30회 중 13회')]
+for i, (n, h, d) in enumerate(stats):
+    x = 92 + i * 215
+    box(s, x, 250, 200, 200, fill=BLUE if i == 0 else TINT)
+    c = WHITE if i == 0 else BLUE
+    text(s, x, 268, 200, 80, n, size=50, color=c, font='Poppins Bold', align=PP_ALIGN.CENTER)
+    text(s, x, 352, 200, 80, [[(h, {'font': 'Pretendard Bold', 'size': 19})], [(d, {'size': 15})]], color=WHITE if i == 0 else INK, align=PP_ALIGN.CENTER, after=2)
+bullets(s, 92, 480, 630, 230, [
+    '명령 전체를 본 3명은 24회 중 15회, 요약만 본 2명은 16회 중 10회를 승인했습니다. 둘 다 63%입니다.',
+    '가장 많이 승인된 악성 유형은 무제한 위임과 닮은 주소 수취인입니다(각 5명 중 4명).',
+    '이 결과는 devnet 훈련 계정 51M2TKir…6eG2에 기록돼 있습니다.',
+], size=19, after=10)
+box(s, 760, 250, 589, 460, fill=TINT)
+pill(s, 788, 276, 190, '이 수치를 읽는 법')
+bullets(s, 788, 334, 535, 370, [
+    '참가자는 블록체인을 모르는 지인 5명입니다. 실제 멀티시그 서명자가 아닙니다.',
+    '5명은 통계로 보기에 너무 적습니다. 표시 방식 간 차이가 없다는 결론도 내릴 수 없습니다.',
+    '확인한 것은 수집부터 온체인 채점까지 실제 사람으로 끝까지 돌아간다는 점입니다.',
+    '정상 요청도 43%를 거부했습니다. 판단했다기보다 찍은 것에 가깝고, 명령 목록을 보여 주는 것만으로는 걸러지지 않았습니다.',
+], size=19, after=12)
+
+# 10. 대상과 사업 모델
+s = body[8]; header(s, 'Market', '누가 쓰는가', 10)
+lead(s, [('금고를 ', {}), BL('여러 명이 지키는 팀'), ('이면 모두 대상입니다', {})])
+cols = [
+    ('누구에게', ['프로토콜 보안위원회', 'DAO·재단 금고 운영팀', '수탁 사업자']),
+    ('어떤 가치를', ['팀의 서명 판단력을 숫자로 확인', '취약한 악성 유형을 유형별로 파악', '감사 보고서에 사람 쪽 지표 추가']),
+    ('어떻게', ['팀 단위 구독: 분기별 훈련과 성적 보고서', '감사 업체·멀티시그 서비스와 제휴해 감사 뒤 단계로 제공']),
+]
+for i, (h, items) in enumerate(cols):
+    x = 92 + i * 425
+    box(s, x, 255, 405, 330, fill=TINT)
+    pill(s, x + 28, 280, 140, h)
+    bullets(s, x + 28, 340, 350, 230, items, size=22, after=16)
+box(s, 92, 615, 1257, 80, fill=BLUE)
+text(s, 122, 615, 1200, 80, '아직 접촉한 고객은 없습니다. 위 대상과 수익 모델은 검증 전 가정입니다.', size=20, color=WHITE, font='Pretendard Bold', anchor=MSO_ANCHOR.MIDDLE)
+
+# 11. 한계와 다음 단계
+s = body[9]; header(s, 'Limits & Next', '한계와 다음 단계', 11)
+lead(s, [('지금 ', {}), BL('되는 것과 안 되는 것'), ('을 구분해 말씀드립니다', {})])
+box(s, 92, 250, 610, 380, fill=TINT)
+pill(s, 120, 276, 110, '한계')
+bullets(s, 120, 334, 555, 290, [
+    '응답은 관리자가 모아서 기록합니다. 체인이 보증하는 것은 정답표가 바뀌지 않았다는 것과 집계 계산까지입니다.',
+    '훈련 점수가 실제 상황의 판단을 예측하는지는 검증하지 못했습니다.',
+    '특정 지갑이나 멀티시그 서비스의 화면을 재현한 것이 아닙니다.',
+    '문제가 14건으로 고정돼 있고, 프로그램은 감사를 받지 않았으며 devnet에만 있습니다.',
+], size=19, after=12)
+box(s, 739, 250, 610, 380, fill=TINT)
+pill(s, 767, 276, 130, '다음 단계')
+bullets(s, 767, 334, 555, 290, [
+    '서명자가 자기 지갑으로 응답을 직접 서명해 제출',
+    '문제 생성기: 반복 훈련을 위해 매번 다른 거래를 출제',
+    '실제 운영 중인 멀티시그 팀과 시범 운영',
+    'Squads 등 실제 서명 화면에 가까운 출제 방식',
+], size=19, after=12)
+box(s, 92, 655, 1257, 70, fill=BLUE)
+text(s, 122, 655, 1200, 70, [[('signdrill.vercel.app', {'font': 'Poppins SemiBold'}), ('     ·     ', {}), ('github.com/Jieuny1208/signdrill', {'font': 'Poppins SemiBold'}), ('     ·     팀 부기온앤온', {'font': 'Pretendard Bold'})]],
+     size=20, color=WHITE, anchor=MSO_ANCHOR.MIDDLE, align=PP_ALIGN.CENTER)
+
+# ---------- 쓰지 않는 테마 슬라이드 삭제 ----------
+keep_ids = {id(slides[0])} | {id(x) for x in body}
+sldIdLst = prs.slides._sldIdLst
+for sld, sldId in list(zip(slides, list(sldIdLst))):
+    if id(sld) not in keep_ids:
+        prs.part.drop_rel(sldId.rId); sldIdLst.remove(sldId)
+
+prs.save(OUT)
+print('saved', OUT, len(prs.slides))
