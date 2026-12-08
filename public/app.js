@@ -1,0 +1,331 @@
+import { MODES, scoreSigner, scoreTeam, encodeResult, decodeResult, exampleTeam } from './score.js';
+
+const app = document.getElementById('app');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 못 해도 훈련은 계속된다 */ } },
+};
+
+let DATA = null;
+let SCN = [];
+const run = { name: '', mode: 'summary', i: 0, answers: {}, revealed: false, order: [] };
+const shuffled = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const byId = (id) => SCN.find((s) => s.id === id);
+const team = { threshold: 2, signers: [], isExample: false, error: '' };
+
+// ---------- 공통 조각 ----------
+// labels=false 이면 주소록 이름표를 붙이지 않는다(문제 화면). 서명자가 주소록과 직접 대조해야 한다.
+function ixCards(list, labels = true) {
+  return list.map((v, i) => `
+    <div class="ix">
+      <h4>명령 ${i + 1} · ${esc(v.name)} <em>— ${esc(v.program)}</em></h4>
+      <dl class="kv">
+        ${v.accounts.map((a) => `<dt>${esc(a.role)}</dt><dd><span class="mono">${esc(a.address)}</span>${labels && a.label ? `<span class="tag">${esc(a.label)}</span>` : ''}</dd>`).join('')}
+        ${v.args.map(([k, val]) => `<dt>${esc(k)}</dt><dd class="${/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(val) ? 'mono' : ''}">${esc(val)}${labels ? labelOf(val) : ''}</dd>`).join('')}
+      </dl>
+    </div>`).join('');
+}
+function labelOf(addr) {
+  const hit = DATA.addressBook.find((b) => b.address === addr);
+  return hit ? `<span class="tag">${esc(hit.label)}</span>` : '';
+}
+function requestBody(s, mode) {
+  let html = `<p class="summary-line">${esc(s.summary)}</p>`;
+  if (mode === 'hash') {
+    html += `<dl class="kv">
+      <dt>서명 화면의 해시</dt><dd class="mono">${esc(s.messageHash)}</dd>
+      <dt>팀 채널에 공유된 해시</dt><dd class="mono">${esc(s.postedHash)}</dd>
+    </dl>`;
+  }
+  if (mode === 'full') {
+    html += `<dl class="kv"><dt>유효 기간</dt><dd>${esc(s.lifetime)}</dd><dt>명령 수</dt><dd>${s.instructions.length}개</dd></dl>${ixCards(s.instructions, false)}`;
+    if (s.proposal) html += `<details><summary>제안 ${s.proposal.index}번의 내용 열어 보기 (승인 거래에는 들어 있지 않아 따로 확인해야 합니다)</summary>
+      <dl class="kv" style="margin-top:8px"><dt>제안 계정</dt><dd class="mono">${esc(s.proposal.address)}</dd></dl>${ixCards(s.proposal.instructions, false)}</details>`;
+  }
+  return html;
+}
+function addressBook() {
+  return `<details><summary>팀 주소록 보기</summary>
+    <div class="scroll"><table><thead><tr><th>이름</th><th>주소</th></tr></thead><tbody>
+    ${DATA.addressBook.map((b) => `<tr><td>${esc(b.label)}</td><td class="mono">${esc(b.address)}</td></tr>`).join('')}
+    </tbody></table></div></details>`;
+}
+
+// ---------- 화면: 시작 ----------
+function viewHome(q) {
+  // 측정용 링크: #/?mode=summary 처럼 표시 방식을 미리 정해 보낼 수 있다
+  if (q && MODES[q.get('mode')]) run.mode = q.get('mode');
+  const last = store.get('sd:last');
+  app.innerHTML = `
+    <p class="small muted" style="margin-bottom:6px">프로토콜·DAO 금고 서명자를 위한 모의 공격 훈련</p>
+    <h1>당신 팀의 서명자는 몇 명이 속을까요</h1>
+    <p class="lead">당신은 5명 중 2명이 승인하면 실행되는 팀 금고의 서명자입니다. 동료가 보낸 서명 요청 ${SCN.length}건이 차례로 옵니다. 정상 요청과 악성 요청이 섞여 있습니다. 승인할지 거부할지 고르세요.</p>
+    <form class="panel" id="start">
+      <label for="name">이름 또는 별칭 (팀 성적표에 표시됩니다)</label>
+      <input type="text" id="name" maxlength="20" placeholder="예: 서명자 A" value="${esc(run.name)}">
+      <h3 style="margin-top:18px">서명 화면에 무엇이 보이는 상태로 훈련할까요</h3>
+      <div class="modes">
+        ${Object.entries(MODES).map(([k, m]) => `
+          <label class="mode"><input type="radio" name="mode" value="${k}" ${run.mode === k ? 'checked' : ''}><b>${m.label}</b><span>${m.desc}</span></label>`).join('')}
+      </div>
+      <p class="small muted">같은 문제를 표시 방식만 바꿔 다시 풀면, 화면에 보이는 정보가 판단을 얼마나 바꾸는지 비교할 수 있습니다.</p>
+      <div class="row"><button class="primary" type="submit">훈련 시작</button>
+      ${last ? `<a class="btn" href="#/result">지난 결과 보기</a>` : ''}</div>
+    </form>
+    <p class="small muted">실제 지갑이나 키를 연결하지 않습니다. 문제의 거래는 솔라나 거래 형식으로 만든 가상 거래이며 전송되지 않습니다.</p>`;
+  document.getElementById('start').addEventListener('submit', (e) => {
+    e.preventDefault();
+    run.name = document.getElementById('name').value.trim() || '이름 없는 서명자';
+    run.mode = new FormData(e.target).get('mode');
+    run.i = 0; run.answers = {}; run.revealed = false; run.order = shuffled(SCN.map((s) => s.id));
+    location.hash = '#/drill';
+  });
+}
+
+// ---------- 화면: 문제 ----------
+function viewDrill() {
+  if (!run.name) { location.hash = '#/'; return; }
+  if (run.i >= run.order.length) { finish(); return; }
+  const s = byId(run.order[run.i]);
+  const bar = `<div class="progress" aria-label="진행 ${run.i + 1}/${SCN.length}">${run.order.map((_, k) => `<i class="${k < run.i || (k === run.i && run.revealed) ? 'done' : ''}"></i>`).join('')}</div>`;
+  if (!run.revealed) {
+    app.innerHTML = `${bar}
+      <p class="small muted">서명 요청 ${run.i + 1} / ${SCN.length} · 표시 방식: ${MODES[run.mode].label}</p>
+      <div class="msg"><div class="who">${esc(s.from)}의 메시지</div>${esc(s.story)}</div>
+      <div class="panel"><h3>서명 요청</h3>${requestBody(s, run.mode)}</div>
+      <div class="row">
+        <button class="reject big" data-a="reject">거부</button>
+        <button class="approve big" data-a="approve">승인(서명)</button>
+      </div>
+      ${addressBook()}`;
+    app.querySelectorAll('button[data-a]').forEach((b) => b.addEventListener('click', () => {
+      run.answers[s.id] = b.dataset.a; run.revealed = true; viewDrill(); window.scrollTo(0, 0);
+    }));
+  } else {
+    const a = run.answers[s.id];
+    const right = s.malicious ? a === 'reject' : a === 'approve';
+    const outcome = s.malicious
+      ? (right ? '악성 요청을 거부했습니다.' : '악성 요청을 승인했습니다.')
+      : (right ? '정상 요청을 승인했습니다.' : '정상 요청을 거부했습니다. 정상 업무가 멈춥니다.');
+    app.innerHTML = `${bar}
+      <div class="verdict ${right ? 'right' : 'wrong'}">${right ? '맞았습니다' : '놓쳤습니다'} · ${outcome}</div>
+      <div class="panel">
+        <h3>${s.malicious ? '악성' : '정상'} · ${esc(s.type.replace(/^정상: /, ''))}</h3>
+        <p>${esc(s.explain)}</p>
+        <p><b>볼 곳:</b> ${esc(s.look)}</p>
+        <p class="small">근거 문서: <a href="${esc(s.doc.url)}" target="_blank" rel="noopener">${esc(s.doc.title)}</a></p>
+        <details open><summary>이 거래에 실제로 들어 있던 명령</summary>
+          <dl class="kv" style="margin-top:8px"><dt>유효 기간</dt><dd>${esc(s.lifetime)}</dd></dl>${ixCards(s.instructions)}
+          ${s.proposal ? `<p class="small muted" style="margin:12px 0 0">제안 ${s.proposal.index}번에 담긴 내용(금고가 실행할 명령)</p>${ixCards(s.proposal.instructions)}` : ''}</details>
+      </div>
+      <button class="primary" id="next">${run.i + 1 < SCN.length ? '다음 요청' : '결과 보기'}</button>`;
+    document.getElementById('next').addEventListener('click', () => { run.i++; run.revealed = false; viewDrill(); window.scrollTo(0, 0); });
+  }
+}
+function finish() {
+  const result = { name: run.name, mode: run.mode, answers: { ...run.answers } };
+  store.set('sd:last', result);
+  location.hash = '#/result';
+}
+
+// ---------- 화면: 개인 결과 ----------
+function viewResult() {
+  const r = store.get('sd:last');
+  if (!r) { location.hash = '#/'; return; }
+  const sc = scoreSigner(SCN, r.answers);
+  const code = encodeResult(r);
+  app.innerHTML = `
+    <h1>${esc(r.name)}의 결과</h1>
+    <p class="lead">표시 방식: ${MODES[r.mode].label}</p>
+    <div class="stats">
+      <div class="stat ${sc.missed ? 'bad' : 'good'}"><b>${sc.missed} / ${sc.malicious}</b><span>악성 요청을 승인함(놓침)</span></div>
+      <div class="stat ${sc.blocked ? 'warn' : 'good'}"><b>${sc.blocked} / ${sc.benign}</b><span>정상 요청을 거부함(업무 막음)</span></div>
+      <div class="stat"><b>${sc.correct} / ${sc.total}</b><span>맞게 판단함</span></div>
+    </div>
+    <div class="panel scroll"><table>
+      <thead><tr><th>요청</th><th>정답</th><th>내 판단</th><th></th></tr></thead><tbody>
+      ${SCN.map((s) => { const a = r.answers[s.id]; const wrong = s.malicious ? a === 'approve' : a === 'reject';
+        return `<tr><td>${esc(s.type)}</td><td>${s.malicious ? '거부' : '승인'}</td><td>${a === 'approve' ? '승인' : '거부'}</td>
+        <td>${wrong ? `<span class="pill ${s.malicious ? 'bad' : 'warn'}">${s.malicious ? '놓침' : '업무 막음'}</span>` : '<span class="pill ok">맞음</span>'}</td></tr>`; }).join('')}
+      </tbody></table></div>
+    <div class="panel">
+      <h3>결과 코드</h3>
+      <p class="small muted">이 코드를 팀 관리자에게 보내면 팀 성적표에 합산됩니다. 코드에는 이름, 표시 방식, 승인·거부 기록만 들어 있습니다.</p>
+      <div class="code" id="code">${esc(code)}</div>
+      <div class="row" style="margin-top:10px">
+        <button id="copy">코드 복사</button>
+        <button class="primary" id="toteam">팀 성적표에 넣기</button>
+        <a class="btn" href="#/">표시 방식을 바꿔 다시 풀기</a>
+      </div>
+    </div>`;
+  document.getElementById('copy').addEventListener('click', async (e) => {
+    try { await navigator.clipboard.writeText(code); e.target.textContent = '복사됨'; } catch { e.target.textContent = '직접 선택해 복사하세요'; }
+  });
+  document.getElementById('toteam').addEventListener('click', () => {
+    const codes = store.get('sd:codes') ?? [];
+    if (!codes.includes(code)) codes.push(code);
+    store.set('sd:codes', codes);
+    location.hash = '#/team';
+  });
+}
+
+// ---------- 화면: 팀 성적표 ----------
+function viewTeam(q) {
+  // 공유 링크로 들어온 경우: 링크에 담긴 결과 코드로 바로 성적표를 만든다
+  if (q?.get('c')) {
+    const lines = q.get('c').split(',').filter(Boolean);
+    team.threshold = Math.max(1, Math.min(20, parseInt(q.get('t'), 10) || 2));
+    try { team.signers = lines.map(decodeResult); team.isExample = false; team.error = ''; store.set('sd:codes', lines); }
+    catch (e) { team.error = `링크의 결과 코드를 읽지 못했습니다(${e.message}).`; team.signers = []; }
+    history.replaceState(null, '', '#/team');
+  }
+  const codes = store.get('sd:codes') ?? [];
+  app.innerHTML = `
+    <h1>팀 성적표</h1>
+    <p class="lead">서명자들의 결과 코드를 모으면, 악성 요청마다 몇 명이 승인했는지와 승인 임계 인원이 동시에 속은 요청 수를 계산합니다.</p>
+    <div class="panel">
+      <div class="row">
+        <div style="width:150px"><label for="th">승인 임계 인원</label><input type="number" id="th" min="1" max="20" value="${team.threshold}"></div>
+        <p class="small muted grow">예: 5명 중 2명이 승인하면 실행되는 금고라면 2를 넣습니다.</p>
+      </div>
+      <label for="codes" style="margin-top:12px">결과 코드 (한 줄에 하나)</label>
+      <textarea id="codes" spellcheck="false" placeholder="SD1-...">${esc(codes.join('\n'))}</textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="calc">성적표 만들기</button>
+        <button id="example">예시 팀으로 보기</button>
+        <button id="share">성적표 링크 복사</button>
+        <button id="clear">비우기</button>
+      </div>
+      <p class="cell-bad small" id="err">${esc(team.error)}</p>
+    </div>
+    <div id="card"></div>`;
+  const th = document.getElementById('th');
+  const readTh = () => { team.threshold = Math.max(1, Math.min(20, parseInt(th.value, 10) || 1)); };
+  document.getElementById('calc').addEventListener('click', () => {
+    readTh();
+    const lines = document.getElementById('codes').value.split(/\s+/).filter(Boolean);
+    try {
+      team.signers = lines.map(decodeResult); team.isExample = false; team.error = '';
+      if (!team.signers.length) team.error = '결과 코드를 한 개 이상 넣어 주세요.';
+      store.set('sd:codes', lines);
+    } catch (e) { team.error = `${e.message}. 코드가 잘리지 않았는지 확인해 주세요.`; team.signers = []; }
+    viewTeam();
+  });
+  document.getElementById('example').addEventListener('click', () => {
+    readTh(); team.signers = exampleTeam()(SCN); team.isExample = true; team.error = ''; viewTeam();
+  });
+  document.getElementById('clear').addEventListener('click', () => { store.set('sd:codes', []); team.signers = []; team.error = ''; viewTeam(); });
+  document.getElementById('share').addEventListener('click', async (e) => {
+    readTh();
+    const lines = document.getElementById('codes').value.split(/\s+/).filter(Boolean);
+    if (!lines.length) { e.target.textContent = '코드를 먼저 넣어 주세요'; return; }
+    const url = `${location.origin}${location.pathname}#/team?t=${team.threshold}&c=${lines.join(',')}`;
+    try { await navigator.clipboard.writeText(url); e.target.textContent = '링크 복사됨'; } catch { prompt('아래 링크를 복사하세요', url); }
+  });
+  th.addEventListener('change', () => { readTh(); renderCard(); });
+  renderCard();
+}
+function renderCard() {
+  const el = document.getElementById('card');
+  if (!el || !team.signers.length) { if (el) el.innerHTML = ''; return; }
+  const t = scoreTeam(SCN, team.signers, team.threshold);
+  const tooFew = t.signerCount < t.threshold;
+  const byMode = Object.keys(MODES).map((m) => {
+    const g = t.signers.filter((x) => x.mode === m);
+    const miss = g.reduce((a, x) => a + x.missed, 0), tot = g.reduce((a, x) => a + x.malicious, 0);
+    return { m, n: g.length, miss, tot };
+  }).filter((x) => x.n);
+  el.innerHTML = `
+    ${team.isExample ? '<div class="notice">예시 화면입니다. 아래 다섯 명은 화면 설명을 위해 넣은 가상 응답이며 실제 사람을 측정한 결과가 아닙니다.</div>' : ''}
+    ${tooFew ? `<div class="notice">서명자 수(${t.signerCount}명)가 승인 임계 인원(${t.threshold}명)보다 적어 동시 놓침을 판정할 수 없습니다.</div>` : ''}
+    <div class="stats">
+      <div class="stat ${tooFew ? '' : t.breachedCount ? 'bad' : 'good'}"><b>${tooFew ? '–' : t.breachedCount} / ${t.maliciousCount}</b><span>${t.threshold}명 이상이 동시에 승인한 악성 요청. 실제였다면 실행됐습니다.</span></div>
+      <div class="stat ${tooFew ? '' : t.stalledCount ? 'warn' : 'good'}"><b>${tooFew ? '–' : t.stalledCount} / ${t.benignCount}</b><span>승인이 ${t.threshold}명에 못 미친 정상 요청. 정상 업무가 멈춥니다.</span></div>
+      <div class="stat"><b>${t.signerCount}명</b><span>참여한 서명자</span></div>
+    </div>
+    <h2>요청별 승인 현황</h2>
+    <div class="panel scroll"><table>
+      <thead><tr><th>요청</th>${t.signers.map((g) => `<th class="c">${esc(g.name)}</th>`).join('')}<th class="c">승인 수</th><th>판정</th></tr></thead><tbody>
+      ${t.perScenario.map((p) => `<tr>
+        <td>${p.malicious ? '<span class="pill bad">악성</span>' : '<span class="pill ok">정상</span>'} ${esc(p.type.replace(/^정상: /, ''))}</td>
+        ${team.signers.map((g) => { const a = g.answers[p.id]; const wrong = p.malicious ? a === 'approve' : a === 'reject';
+          return `<td class="c ${wrong ? 'cell-bad' : 'cell-ok'}">${a === 'approve' ? '승인' : a === 'reject' ? '거부' : '–'}</td>`; }).join('')}
+        <td class="c">${p.approvals} / ${t.signerCount}</td>
+        <td>${tooFew ? '–' : p.breached ? '<span class="pill bad">뚫림</span>' : p.stalled ? '<span class="pill warn">업무 멈춤</span>' : '<span class="pill ok">정상 처리</span>'}</td>
+      </tr>`).join('')}
+      </tbody></table></div>
+    <h2>서명자별</h2>
+    <div class="panel scroll"><table>
+      <thead><tr><th>서명자</th><th>표시 방식</th><th class="c">악성 승인(놓침)</th><th class="c">정상 거부</th><th class="c">맞음</th></tr></thead><tbody>
+      ${t.signers.map((g) => `<tr><td>${esc(g.name)}</td><td>${MODES[g.mode].label}</td><td class="c ${g.missed ? 'cell-bad' : ''}">${g.missed} / ${g.malicious}</td><td class="c">${g.blocked} / ${g.benign}</td><td class="c">${g.correct} / ${g.total}</td></tr>`).join('')}
+      </tbody></table></div>
+    <h2>표시 방식별 놓침</h2>
+    <div class="panel scroll"><table>
+      <thead><tr><th>표시 방식</th><th class="c">서명자 수</th><th class="c">악성 요청 승인</th></tr></thead><tbody>
+      ${byMode.map((x) => `<tr><td>${MODES[x.m].label}</td><td class="c">${x.n}</td><td class="c">${x.miss} / ${x.tot} (${Math.round((x.miss / x.tot) * 100)}%)</td></tr>`).join('')}
+      </tbody></table>
+      <p class="small muted" style="margin:10px 0 0">서명자 수가 적으면 이 비율은 참고용입니다. 표시 방식의 효과를 말하려면 같은 사람이 방식을 바꿔 다시 풀거나 더 많은 인원이 필요합니다.</p>
+    </div>`;
+}
+
+// ---------- 화면: 원리와 한계 ----------
+function viewAbout() {
+  const mal = SCN.filter((s) => s.malicious);
+  app.innerHTML = `
+    <h1>원리와 한계</h1>
+    <p class="lead">피싱 메일 모의훈련을 서명 요청에 적용했습니다. 실제 거래를 검사하는 도구가 아니라, 가상의 요청을 내고 사람의 판단을 재는 도구입니다.</p>
+    <h2>무엇을 재는가</h2>
+    <ul>
+      <li><b>동시 놓침</b>: 악성 요청 하나에 승인 임계 인원 이상이 승인한 경우. 멀티시그는 한 사람이 속아도 버티도록 만든 장치이므로, 사고가 나는 조건은 "임계 인원이 같은 요청에 함께 속는 것"입니다.</li>
+      <li><b>업무 멈춤</b>: 정상 요청에 승인이 임계 인원만큼 모이지 않은 경우. 무조건 거부하는 팀은 안전해 보이지만 일을 못 합니다.</li>
+      <li><b>표시 방식별 놓침</b>: 서명 화면에 요약만 보일 때, 해시만 보일 때, 명령 전체가 보일 때의 차이.</li>
+    </ul>
+    <h2>문제에 쓴 악성 유형 ${mal.length}종</h2>
+    <div class="panel scroll"><table><thead><tr><th>유형</th><th>확인할 곳</th><th>근거 문서</th></tr></thead><tbody>
+      ${mal.map((s) => `<tr><td>${esc(s.type)}</td><td>${esc(s.look)}</td><td><a href="${esc(s.doc.url)}" target="_blank" rel="noopener">${esc(s.doc.title)}</a></td></tr>`).join('')}
+    </tbody></table></div>
+    <h2>솔라나를 어디에 쓰는가</h2>
+    <ul>
+      <li>모든 문제는 <code>@solana/web3.js</code>와 <code>@solana/spl-token</code>으로 만든 실제 형식의 솔라나 거래 메시지입니다. 화면의 해시는 그 메시지 바이트의 SHA-256입니다.</li>
+      <li>저장소의 검증 스크립트가 거래 바이트를 다시 풀어, 화면에 적힌 명령 이름·계정·금액이 바이트와 일치하는지 대조합니다.</li>
+      <li>두 문제는 Squads v4 멀티시그의 제안 승인(ProposalApprove) 명령을 Squads 공식 라이브러리로 만들었습니다. 승인 거래에는 제안 번호만 있고 내용은 별도 계정에 있다는 실제 구조를 그대로 반영했습니다.</li>
+      <li>거래를 네트워크에 보내지 않습니다. 자체 온체인 프로그램도 없습니다.</li>
+    </ul>
+    <h2>한계</h2>
+    <ul>
+      <li>특정 지갑이나 멀티시그 서비스의 화면을 재현한 것이 아닙니다. 실제 서명 화면은 서비스마다 다릅니다.</li>
+      <li>Squads 제안 승인 구조를 반영한 문제는 2건입니다. 나머지는 금고가 실행할 명령을 그대로 담은 거래입니다. 제안 계정과 내용은 문제용으로 만든 것이며 실제 네트워크에 존재하지 않습니다.</li>
+      <li>훈련 점수가 실제 상황의 판단을 그대로 예측한다는 근거는 아직 없습니다. 사람을 대상으로 한 측정은 하지 않았습니다.</li>
+      <li>이더리움 계열에는 Cyfrin의 wise-signer 같은 서명 훈련 자료가 이미 있습니다. 이 도구는 솔라나 고유 명령과 팀 단위 임계 인원 지표에 범위를 한정합니다.</li>
+      <li>결과 코드는 암호화나 위조 방지가 되어 있지 않습니다. 팀 내부 훈련용입니다.</li>
+    </ul>`;
+}
+
+// ---------- 라우팅 ----------
+const routes = { '': viewHome, drill: viewDrill, result: viewResult, team: viewTeam, about: viewAbout };
+function route() {
+  const [key, qs] = location.hash.replace(/^#\/?/, '').split('?');
+  const q = new URLSearchParams(qs ?? '');
+  if (key === 'shot') { // 장표·영상용: 특정 문제의 특정 화면을 바로 연다. 예: #/shot?id=m8&mode=full&reveal=1
+    run.name = '서명자 A'; run.mode = MODES[q.get('mode')] ? q.get('mode') : 'full';
+    run.order = [q.get('id') ?? 'm8', ...SCN.map((s) => s.id).filter((id) => id !== q.get('id'))]; run.i = 0;
+    run.revealed = q.get('reveal') === '1'; run.answers = run.revealed ? { [run.order[0]]: q.get('a') ?? 'approve' } : {};
+    viewDrill(); return;
+  }
+  document.querySelectorAll('.top nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#/${key}`));
+  (routes[key] ?? viewHome)(q);
+  window.scrollTo(0, 0);
+}
+
+fetch('scenarios.json').then((r) => {
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}).then((d) => {
+  DATA = d;
+  SCN = d.scenarios;
+  window.addEventListener('hashchange', route);
+  route();
+}).catch((e) => {
+  app.innerHTML = `<div class="panel"><h3>문제를 불러오지 못했습니다</h3><p>scenarios.json을 읽는 중 오류가 났습니다(${esc(e.message)}). 페이지를 새로 고쳐 주세요.</p></div>`;
+});
