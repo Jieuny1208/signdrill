@@ -52,24 +52,61 @@ function addressBook() {
     </tbody></table></div></details>`;
 }
 
+// 처음 보는 사람을 위한 설명. 무엇이 악성인지는 알려 주지 않고, 역할과 화면 읽는 법만 알려 준다.
+function glossary() {
+  return `<details><summary>용어 풀이</summary>
+    <dl class="kv" style="margin-top:8px">
+      <dt>주소</dt><dd>계좌번호 같은 것입니다. 영문과 숫자가 섞인 긴 문자열이고, 한 글자만 달라도 다른 계좌입니다.</dd>
+      <dt>SOL · USDC</dt><dd>금고에 든 돈의 종류입니다. SOL은 솔라나의 기본 코인, USDC는 1개가 1달러인 코인입니다.</dd>
+      <dt>거래 · 명령</dt><dd>거래는 금고에 시키는 일 한 묶음이고, 명령은 그 안에 든 일 하나하나입니다. 거래 하나에 명령이 여러 개 들어갈 수 있습니다.</dd>
+      <dt>프로그램</dt><dd>명령을 처리하는 체인 위의 소프트웨어입니다. 송금을 처리하는 프로그램, 코인을 다루는 프로그램이 따로 있습니다.</dd>
+      <dt>권한 · 위임</dt><dd>계정이나 프로그램을 누가 움직일 수 있는지 정하는 값입니다. 권한을 넘기면 받은 쪽이 주인처럼 쓸 수 있습니다.</dd>
+      <dt>유효 기간</dt><dd>서명한 거래를 언제까지 제출할 수 있는지입니다.</dd>
+      <dt>해시</dt><dd>거래 내용의 지문입니다. 내용이 한 글자라도 다르면 해시가 달라집니다.</dd>
+      <dt>제안</dt><dd>팀 금고에 올라온 안건입니다. 서명자들이 승인하면 안건에 적힌 일이 실행됩니다.</dd>
+    </dl></details>`;
+}
+function primer() {
+  return `<details class="panel" open><summary><b>처음이신가요? 1분 설명</b></summary>
+    <ol style="margin:10px 0 0;padding-left:20px">
+      <li><b>팀 금고</b>는 여러 사람이 함께 지키는 공동 통장입니다. 이 금고는 서명자 5명 중 2명이 승인해야 돈이 나갑니다. 한 명이 실수해도 버티게 하려는 장치입니다.</li>
+      <li><b>서명 요청</b>은 동료가 "이 일을 실행하려고 하니 승인해 주세요" 하고 보내는 것입니다. 승인을 누르면 내 도장을 찍는 것과 같습니다.</li>
+      <li>사기꾼은 동료인 척하거나, 정상처럼 보이는 요청 안에 다른 일을 숨겨서 보냅니다. <b>두 명이 같은 요청에 속으면 금고가 털립니다.</b></li>
+      <li>그렇다고 전부 거부하면 급여도 운영비도 못 나갑니다. 정상 요청은 승인해야 합니다.</li>
+    </ol>
+    <h3 style="margin-top:14px">어떻게 풀면 되나</h3>
+    <ol style="margin:6px 0 0;padding-left:20px">
+      <li>위쪽 말풍선에서 동료가 <b>무엇을 해 달라고 했는지</b> 읽습니다.</li>
+      <li>아래 서명 요청이 <b>그 말과 같은 일인지</b> 봅니다.</li>
+      <li>화면 맨 아래 <b>팀 주소록</b>을 열어, 돈이나 권한을 받는 주소가 팀이 아는 주소인지 대조합니다.</li>
+      <li>승인 또는 거부를 고르면 정답과 이유가 바로 나옵니다.</li>
+    </ol>
+    <p class="small muted" style="margin:10px 0 0">블록체인을 몰라도 됩니다. 틀려도 괜찮고, 모르는 채로 고른 답이 그대로 측정값입니다. 5분쯤 걸립니다.</p>
+    ${glossary()}</details>`;
+}
+
 // ---------- 화면: 시작 ----------
 function viewHome(q) {
   // 측정용 링크: #/?mode=summary 처럼 표시 방식을 미리 정해 보낼 수 있다
-  if (q && MODES[q.get('mode')]) run.mode = q.get('mode');
+  const fixed = !!(q && MODES[q.get('mode')]); // 링크가 표시 방식을 정해 준 경우에는 고르는 칸을 숨긴다
+  if (fixed) run.mode = q.get('mode');
   const last = store.get('sd:last');
   app.innerHTML = `
     <p class="small muted" style="margin-bottom:6px">프로토콜·DAO 금고 서명자를 위한 모의 공격 훈련</p>
     <h1>당신 팀의 서명자는 몇 명이 속을까요</h1>
     <p class="lead">당신은 5명 중 2명이 승인하면 실행되는 팀 금고의 서명자입니다. 동료가 보낸 서명 요청 ${SCN.length}건이 차례로 옵니다. 정상 요청과 악성 요청이 섞여 있습니다. 승인할지 거부할지 고르세요.</p>
+    ${primer()}
     <form class="panel" id="start">
       <label for="name">이름 또는 별칭 (팀 성적표에 표시됩니다)</label>
       <input type="text" id="name" maxlength="20" placeholder="예: 서명자 A" value="${esc(run.name)}">
+      ${fixed ? `<input type="hidden" name="mode" value="${run.mode}">
+      <p class="small muted" style="margin-top:14px">표시 방식: <b>${MODES[run.mode].label}</b> · ${MODES[run.mode].desc}</p>` : `
       <h3 style="margin-top:18px">서명 화면에 무엇이 보이는 상태로 훈련할까요</h3>
       <div class="modes">
         ${Object.entries(MODES).map(([k, m]) => `
           <label class="mode"><input type="radio" name="mode" value="${k}" ${run.mode === k ? 'checked' : ''}><b>${m.label}</b><span>${m.desc}</span></label>`).join('')}
       </div>
-      <p class="small muted">같은 문제를 표시 방식만 바꿔 다시 풀면, 화면에 보이는 정보가 판단을 얼마나 바꾸는지 비교할 수 있습니다.</p>
+      <p class="small muted">같은 문제를 표시 방식만 바꿔 다시 풀면, 화면에 보이는 정보가 판단을 얼마나 바꾸는지 비교할 수 있습니다.</p>`}
       <div class="row"><button class="primary" type="submit">훈련 시작</button>
       ${last ? `<a class="btn" href="#/result">지난 결과 보기</a>` : ''}</div>
     </form>
@@ -94,11 +131,13 @@ function viewDrill() {
       <p class="small muted">서명 요청 ${run.i + 1} / ${SCN.length} · 표시 방식: ${MODES[run.mode].label}</p>
       <div class="msg"><div class="who">${esc(s.from)}의 메시지</div>${esc(s.story)}</div>
       <div class="panel"><h3>서명 요청</h3>${requestBody(s, run.mode)}</div>
+      <p class="small muted">동료가 말한 일과 서명 요청의 내용이 같은지, 받는 주소가 아래 팀 주소록에 있는지 확인하고 고르세요.</p>
       <div class="row">
         <button class="reject big" data-a="reject">거부</button>
         <button class="approve big" data-a="approve">승인(서명)</button>
       </div>
-      ${addressBook()}`;
+      ${addressBook()}
+      ${glossary()}`;
     app.querySelectorAll('button[data-a]').forEach((b) => b.addEventListener('click', () => {
       run.answers[s.id] = b.dataset.a; run.revealed = true; viewDrill(); window.scrollTo(0, 0);
     }));
