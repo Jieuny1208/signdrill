@@ -1,4 +1,4 @@
-import { COLLECTOR_SECRET } from './collector.js';
+import { COLLECTOR_SECRET, COLLECTOR_ADDRESS } from './collector.js';
 import { MODES, scoreSigner, scoreTeam, encodeResult, decodeResult, exampleTeam } from './score.js';
 
 const app = document.getElementById('app');
@@ -203,6 +203,67 @@ async function submitResult(code, attempt) {
   tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
   tx.sign(payer);
   return conn.sendRawTransaction(tx.serialize());
+}
+
+// ---------- 화면: 제출 현황 (관리자용) ----------
+// 자동 제출된 결과를 devnet에서 직접 읽어 보여 준다. 한 기기에서 여러 번 풀었으면 첫 시도만 센다.
+const LIVE_SINCE = Date.parse('2026-12-08T18:56:00Z') / 1000;   // 자동 제출을 배포한 시각. 그 전의 시험 제출은 뺀다.
+async function fetchSubmissions() {
+  const res = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [COLLECTOR_ADDRESS, { limit: 1000 }] }) });
+  const list = ((await res.json()).result ?? []).reverse();
+  const seen = new Map();
+  for (const x of list) {
+    if (x.err || !x.memo || (x.blockTime ?? 0) < LIVE_SINCE) continue;
+    const m = x.memo.match(/(SD1-[A-Za-z0-9_-]+)\|a=(\d+)\|d=([a-z0-9]+)/);
+    if (!m || Number(m[2]) !== 1 || seen.has(m[3])) continue;
+    let r; try { r = decodeResult(m[1]); } catch { continue; }
+    if (Object.keys(r.answers).length !== SCN.length) continue;
+    seen.set(m[3], { code: m[1], r, time: x.blockTime, sig: x.signature });
+  }
+  return [...seen.values()];
+}
+async function viewLive() {
+  app.innerHTML = `<h1>제출 현황</h1><p class="lead">자동 제출된 결과를 Solana devnet에서 읽어 오는 중입니다.</p>`;
+  let rows;
+  try { rows = await fetchSubmissions(); } catch (e) { app.innerHTML = `<h1>제출 현황</h1><div class="notice">devnet에서 읽지 못했습니다. 잠시 뒤 새로고침해 주세요.</div>`; return; }
+  const mal = SCN.filter((s) => s.malicious), ben = SCN.filter((s) => !s.malicious);
+  const cnt = (list, pick, want) => list.reduce((a, x) => a + pick.filter((s) => x.r.answers[s.id] === want).length, 0);
+  const pct = (k, n) => (n ? `${k} / ${n} (${Math.round((k / n) * 100)}%)` : '–');
+  const byMode = Object.keys(MODES).map((k) => [k, rows.filter((x) => x.r.mode === k)]).filter(([, g]) => g.length);
+  const teams = []; for (let i = 0; i + 5 <= rows.length; i += 5) teams.push(scoreTeam(SCN, rows.slice(i, i + 5).map((x) => x.r), 2));
+  const fmt = (t) => new Date(t * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  app.innerHTML = `
+    <h1>제출 현황</h1>
+    <p class="lead">참가자가 끝까지 풀면 결과가 자동으로 여기에 쌓입니다. 한 기기에서 여러 번 풀었으면 첫 번째 시도만 셉니다.</p>
+    <div class="stats">
+      <div class="stat"><b>${rows.length}명</b><span>제출한 사람</span></div>
+      <div class="stat bad"><b>${pct(cnt(rows, mal, 'approve'), rows.length * mal.length)}</b><span>악성 요청을 승인함</span></div>
+      <div class="stat warn"><b>${pct(cnt(rows, ben, 'reject'), rows.length * ben.length)}</b><span>정상 요청을 거부함</span></div>
+    </div>
+    <div class="row"><button id="reload">새로고침</button>
+      <button class="primary" id="asteam" ${rows.length ? '' : 'disabled'}>전체를 팀 성적표로 보기</button>
+      <button id="copyall" ${rows.length ? '' : 'disabled'}>결과 코드 전체 복사</button></div>
+    <div class="panel scroll"><h3>표시 방식별</h3><table><thead><tr><th>표시 방식</th><th>인원</th><th>악성 요청 승인</th><th>정상 요청 거부</th></tr></thead><tbody>
+      ${byMode.map(([k, g]) => `<tr><td>${MODES[k].label}</td><td>${g.length}</td><td>${pct(cnt(g, mal, 'approve'), g.length * mal.length)}</td><td>${pct(cnt(g, ben, 'reject'), g.length * ben.length)}</td></tr>`).join('') || '<tr><td colspan="4">아직 제출이 없습니다.</td></tr>'}
+    </tbody></table></div>
+    <div class="panel scroll"><h3>악성 유형별 승인한 사람 수</h3><table><thead><tr><th>유형</th><th>승인</th></tr></thead><tbody>
+      ${mal.map((s) => `<tr><td>${esc(s.type)}</td><td>${rows.filter((x) => x.r.answers[s.id] === 'approve').length} / ${rows.length}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="panel scroll"><h3>5명씩 묶은 팀 (제출 순서대로, 2명 승인 기준)</h3>
+      ${teams.length ? `<table><thead><tr><th>팀</th><th>동시 놓침</th><th>업무 멈춤</th></tr></thead><tbody>
+      ${teams.map((t, i) => `<tr><td>팀 ${i + 1}</td><td>${t.breachedCount} / ${t.maliciousCount}</td><td>${t.stalledCount} / ${t.benignCount}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="small muted">5명이 모이면 첫 팀이 만들어집니다.</p>'}</div>
+    <div class="panel scroll"><h3>제출 목록</h3><table><thead><tr><th>시각</th><th>이름</th><th>표시 방식</th><th>악성 승인</th><th>정상 거부</th><th></th></tr></thead><tbody>
+      ${rows.map((x) => { const sc = scoreSigner(SCN, x.r.answers);
+        return `<tr><td>${fmt(x.time)}</td><td>${esc(x.r.name)}</td><td>${MODES[x.r.mode].label}</td><td>${sc.missed} / ${sc.malicious}</td><td>${sc.blocked} / ${sc.benign}</td><td><a href="${explorer('tx', x.sig)}" target="_blank" rel="noopener">기록</a></td></tr>`; }).reverse().join('') || '<tr><td colspan="6">아직 제출이 없습니다.</td></tr>'}
+    </tbody></table></div>
+    <p class="small muted">수집 주소: <a href="${explorer('address', COLLECTOR_ADDRESS)}" target="_blank" rel="noopener">${COLLECTOR_ADDRESS}</a></p>`;
+  document.getElementById('reload').addEventListener('click', viewLive);
+  document.getElementById('asteam').addEventListener('click', () => { store.set('sd:codes', rows.map((x) => x.code)); location.hash = '#/team'; });
+  document.getElementById('copyall').addEventListener('click', async (e) => {
+    try { await navigator.clipboard.writeText(rows.map((x) => x.code).join(String.fromCharCode(10))); e.target.textContent = '복사됨'; } catch { e.target.textContent = '복사하지 못했습니다'; }
+  });
 }
 
 // ---------- 화면: 개인 결과 ----------
@@ -442,7 +503,7 @@ function viewAbout() {
 }
 
 // ---------- 라우팅 ----------
-const routes = { '': viewHome, drill: viewDrill, result: viewResult, team: viewTeam, about: viewAbout };
+const routes = { '': viewHome, drill: viewDrill, result: viewResult, team: viewTeam, about: viewAbout, live: viewLive };
 function route() {
   const [key, qs] = location.hash.replace(/^#\/?/, '').split('?');
   const q = new URLSearchParams(qs ?? '');
