@@ -238,6 +238,7 @@ async function viewLive() {
   const pct = (k, n) => (n ? `${k} / ${n} (${Math.round((k / n) * 100)}%)` : '–');
   const byMode = Object.keys(MODES).map((k) => [k, rows.filter((x) => x.r.mode === k)]).filter(([, g]) => g.length);
   const teams = []; for (let i = 0; i + 5 <= rows.length; i += 5) teams.push(scoreTeam(SCN, rows.slice(i, i + 5).map((x) => x.r), 2));
+  const fmt = (t) => new Date(t * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   app.innerHTML = `
     <h1>제출 현황</h1>
     <p class="lead">참가자가 끝까지 풀면 결과가 자동으로 여기에 쌓입니다. 같은 기기에서 같은 이름으로 여러 번 풀었으면 첫 번째 시도만 셉니다. 한 기기로 여러 명이 풀 때는 이름이 다르면 각각 셉니다.</p>
@@ -259,9 +260,9 @@ async function viewLive() {
       ${teams.length ? `<table><thead><tr><th>팀</th><th>동시 놓침</th><th>업무 멈춤</th></tr></thead><tbody>
       ${teams.map((t, i) => `<tr><td>팀 ${i + 1}</td><td>${t.breachedCount} / ${t.maliciousCount}</td><td>${t.stalledCount} / ${t.benignCount}</td></tr>`).join('')}
       </tbody></table>` : '<p class="small muted">5명이 모이면 첫 팀이 만들어집니다.</p>'}</div>
-    <div class="panel scroll"><h3>제출 목록</h3><table><thead><tr><th>순번</th><th>이름</th><th>표시 방식</th><th>악성 승인</th><th>정상 거부</th><th></th></tr></thead><tbody>
+    <div class="panel scroll"><h3>제출 목록</h3><table><thead><tr><th>순번</th><th>시각</th><th>이름</th><th>표시 방식</th><th>악성 승인</th><th>정상 거부</th><th></th></tr></thead><tbody>
       ${rows.map((x, i) => { const sc = scoreSigner(SCN, x.r.answers);
-        return `<tr><td>${i + 1}</td><td>${esc(x.r.name)}</td><td>${MODES[x.r.mode].label}</td><td>${sc.missed} / ${sc.malicious}</td><td>${sc.blocked} / ${sc.benign}</td><td><a href="${explorer('tx', x.sig)}" target="_blank" rel="noopener">기록</a></td></tr>`; }).reverse().join('') || '<tr><td colspan="6">아직 제출이 없습니다.</td></tr>'}
+        return `<tr><td>${i + 1}</td><td>${fmt(x.time)}</td><td>${esc(x.r.name)}</td><td>${MODES[x.r.mode].label}</td><td>${sc.missed} / ${sc.malicious}</td><td>${sc.blocked} / ${sc.benign}</td><td><a href="${explorer('tx', x.sig)}" target="_blank" rel="noopener">기록</a></td></tr>`; }).reverse().join('') || '<tr><td colspan="7">아직 제출이 없습니다.</td></tr>'}
     </tbody></table></div>
     <p class="small muted">수집 주소: <a href="${explorer('address', COLLECTOR_ADDRESS)}" target="_blank" rel="noopener">${COLLECTOR_ADDRESS}</a></p>`;
   document.getElementById('reload').addEventListener('click', viewLive);
