@@ -50,7 +50,29 @@
 - Squads 제안 승인 문제 2건은 Squads 공식 라이브러리(`@sqds/multisig`)로 만들었습니다. 승인 거래에는 제안 번호만 있고 금고가 실행할 내용은 별도 계정에 있다는 실제 구조를 반영했습니다.
 - 화면의 해시는 그 메시지 바이트의 SHA-256입니다.
 - `scripts/verify.mjs`가 거래 바이트를 다시 풀어, 화면에 적힌 프로그램·명령 이름·계정·금액이 바이트와 일치하는지 대조합니다.
-- 거래를 네트워크에 보내지 않습니다. 자체 온체인 프로그램은 없습니다.
+- 문제로 내는 거래는 네트워크에 보내지 않습니다. 훈련 결과만 아래 온체인 프로그램에 기록합니다.
+
+## 온체인 프로그램 (Solana devnet)
+
+프로그램 주소: [`GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR`](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet)
+
+훈련 결과를 기록하고, 동시 놓침과 업무 멈춤을 체인에서 계산합니다. 소스는 `program/src/lib.rs`이며 Anchor를 쓰지 않은 Rust 프로그램입니다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `create_drill` | 관리자가 훈련을 엽니다. 정답표는 `sha256(정답 비트 || salt)` 해시로만 올립니다. |
+| `record_response` | 서명자별 승인·거부 비트를 가명 해시 아래에 기록하고, 요청별 승인 수를 누적합니다. |
+| `finalize` | 관리자가 정답표와 salt를 공개합니다. 프로그램이 해시와 대조한 뒤 동시 놓침·업무 멈춤을 계산해 저장합니다. |
+
+정답표를 해시로 먼저 올리는 이유는 두 가지입니다. 훈련 중에는 체인에서 정답을 볼 수 없고, 응답이 모인 뒤에 정답표를 바꿔 성적을 고칠 수 없습니다.
+
+예시 팀(가상 응답 5명, 임계 2명)으로 기록한 훈련 계정은 [`2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ`](https://explorer.solana.com/address/2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ?cluster=devnet)입니다. 체인이 계산한 값은 동시 놓침 3건, 업무 멈춤 0건이며 브라우저 채점(`public/score.js`)과 같습니다. 팀 성적표 화면 아래의 "온체인 기록"이 이 계정을 devnet에서 직접 읽어 보여 줍니다. 거래 서명 목록은 `public/onchain.json`에 있습니다.
+
+빌드와 배포:
+
+- devnet은 SBPF v3로 빌드한 프로그램만 새로 받습니다. `.github/workflows/build-program.yml`이 Agave 4.4.2의 `cargo build-sbf --arch v3`로 빌드해 `program-latest` 릴리스에 `signdrill.so`를 올립니다.
+- `node scripts/deploy-program.mjs <signdrill.so>`가 devnet에 배포합니다.
+- `node scripts/onchain.mjs run --example`이 예시 팀 훈련을, `run codes.txt --label "…" --threshold 2`가 결과 코드 파일의 훈련을 기록합니다.
 
 ## 실행
 
@@ -78,20 +100,26 @@ scripts/
   verify.mjs         검증
   grind-lookalike.mjs  닮은 주소 쌍 탐색
   serve.mjs          로컬 정적 서버
+  deploy-program.mjs 프로그램 devnet 배포
+  onchain.mjs        훈련 결과 온체인 기록·조회
+program/
+  src/lib.rs         온체인 프로그램
 ```
 
 ## 하지 않는 것
 
 - 임의의 실제 거래를 붙여 넣어 검사하는 기능은 없습니다. 이 도구의 범위가 아닙니다.
 - 실제 키로 서명하지 않습니다. 지갑을 연결하지 않습니다.
-- 메인넷이나 devnet에 거래를 보내지 않습니다.
+- 문제로 내는 거래를 네트워크에 보내지 않습니다. 메인넷은 쓰지 않습니다.
+- 서명자가 직접 지갑으로 응답을 올리지 않습니다. 관리자가 결과 코드를 모아 한 번에 기록합니다.
 
 ## 한계
 
 - 특정 지갑이나 멀티시그 서비스의 화면을 재현한 것이 아닙니다.
 - Squads 제안 승인 구조를 반영한 문제는 2건입니다. 나머지는 금고가 실행할 명령을 그대로 담은 거래입니다. 제안 계정과 내용은 문제용으로 만든 것이며 실제 네트워크에 존재하지 않습니다.
 - 사람을 대상으로 한 측정은 하지 않았습니다. 화면의 "예시 팀"은 설명용 가상 응답입니다. 훈련 점수가 실제 상황의 판단을 예측한다는 근거는 아직 없습니다.
-- 결과 코드는 위조 방지가 되어 있지 않습니다. 팀 내부 훈련용입니다.
+- 결과 코드는 위조 방지가 되어 있지 않습니다. 온체인 기록도 관리자 키 하나가 올리므로, 체인이 보증하는 것은 "정답표가 응답 뒤에 바뀌지 않았다"와 "집계 계산이 공개된 규칙대로 됐다"까지입니다. 응답 자체의 진위는 보증하지 않습니다.
+- 온체인 프로그램은 감사를 받지 않았고 devnet에만 있습니다.
 - 이더리움 계열에는 [Cyfrin wise-signer](https://github.com/Cyfrin/wise-signer) 같은 서명 훈련 자료가 이미 있습니다. 이 도구는 솔라나 고유 명령과 팀 단위 임계 인원 지표로 범위를 한정합니다.
 
 ## 만든 방식

@@ -1,0 +1,51 @@
+{
+  "programId": "GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR",
+  "cluster": "devnet",
+  "drills": [
+    {
+      "label": "예시 팀(가상 응답)",
+      "example": true,
+      "address": "2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ",
+      "threshold": 2,
+      "signerCount": 5,
+      "modes": [
+        "summary",
+        "summary",
+        "hash",
+        "full",
+        "full"
+      ],
+      "signatures": [
+        {
+          "step": "create_drill",
+          "sig": "e3sfEyTUPf3eamBNSsouGqyajNb7JUqds6eWGQmpUFdLv2g8eDqY3CqmkvpjZVwfuTfaa7m5VD6X2Wc1LGyYAnS"
+        },
+        {
+          "step": "record_response #1",
+          "sig": "3gqXMkS7UF7Amiw3fB1RkXR5bDMGEX2RjTdzcK6hRnNWVSXba34e81xjPeiMPccUNcafW9NwEc7kEzJyQjAD1b99"
+        },
+        {
+          "step": "record_response #2",
+          "sig": "9dAhQRKnj7wDXFLXz7dEuGNwo6VXKkMMvsgLw7dkQyJaHPXHwkvVeTLbJkw1yyCgmor64JmJLt1hDFFfpqx2qup"
+        },
+        {
+          "step": "record_response #3",
+          "sig": "3DFU4GjBbhvjwsdDcaKkSmBp8oBJ8PZ4mdSTzQdE5Ac6gvmcz46wfGyLWLUKnussiPT3fSBNMWUcMnTZfqw8Ktpy"
+        },
+        {
+          "step": "record_response #4",
+          "sig": "5fiq6gHWCqt492CGvpQZQXLkYEcoQpzNg99mbLsBmvKuvPUWtRodAXWFLxyn3SMWmkohqzYoDBMWDoExTAugiKkm"
+        },
+        {
+          "step": "record_response #5",
+          "sig": "44pHJe1oPfeFZfWTkHDRZw9P3qgPdqEYdmS9D9Cxbtx8kCq2ZGiReDg3Gzrt1rMt9JYowfnGUAPV8u6DqCwhnmX4"
+        },
+        {
+          "step": "finalize",
+          "sig": "3MXXBRwFsVXQWxd2Tnp6qN3cTik3rYJzhuPQpx7dbvqXxb6EQrwCgmwMWv5g6GiLfEndrRRbYTF7DiW5548pKx2q"
+        }
+      ],
+      "recordedAt": "2026-12-08T14:41:32.915Z"
+    }
+  ]
+}

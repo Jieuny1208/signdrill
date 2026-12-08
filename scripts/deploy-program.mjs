@@ -26,6 +26,7 @@ async function main() {
   const soPath = process.argv[2];
   if (!soPath) throw new Error('사용법: deploy-program.mjs <signdrill.so>');
   const elf = readFileSync(soPath);
+  if (elf.readUInt32BE(0) !== 0x7f454c46) throw new Error('ELF 파일이 아닙니다: ' + soPath);
   const conn = new Connection(RPC, 'confirmed');
   const payer = load('.devnet-keypair.json');
   const program = load('.program-keypair.json');
