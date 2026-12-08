@@ -163,7 +163,7 @@ text(s, 108, 452, 620, 80, ['공동 금고의 결재자들이 사기 요청에 �
 
 # ---------- 본문: 테마의 본문 슬라이드 10장을 틀로 쓴다 ----------
 slides = list(prs.slides)
-body = slides[2:15]   # 테마의 본문 슬라이드 13장
+body = slides[2:16]   # 테마의 본문 슬라이드 14장
 _n = [0]
 def nxt():
     _n[0] += 1
@@ -318,7 +318,7 @@ bullets(s, 92, 258, 520, 300, [
     '정상 요청을 막은 횟수도 같이 셉니다. 전부 거부하는 팀은 좋은 점수를 받지 못합니다.',
 ], size=20, after=16)
 box(s, 92, 610, 520, 70, fill=TINT)
-text(s, 112, 610, 480, 70, '오른쪽 화면은 설명용 가상 응답입니다. 실제 사람의 결과는 12쪽에 있습니다.', size=16, color=GRAY, anchor=MSO_ANCHOR.MIDDLE)
+text(s, 112, 610, 480, 70, '오른쪽 화면은 설명용 가상 응답입니다. 실제 사람의 결과는 13쪽에 있습니다.', size=16, color=GRAY, anchor=MSO_ANCHOR.MIDDLE)
 shot(s, 'team.png', 660, 250, 689, 480, top=0.2)
 
 # 7. 문제 묶음
@@ -366,6 +366,30 @@ info = [
 for i, (h, v) in enumerate(info):
     text(s, 768, 330 + i * 78, 560, 70, [[(h, {'font': 'Pretendard Bold', 'size': 17})], [(v, {'font': 'Consolas', 'size': 16})]], color=WHITE, after=2)
 text(s, 768, 575, 560, 110, ['Anchor 없이 작성한 Rust 프로그램 · SBPF v3 빌드', '훈련 1회 = 거래 7건 (열기 1, 응답 5, 공개 1)', '체인이 계산한 값이 브라우저 채점과 일치'], size=17, color=WHITE, after=4)
+
+# 시스템 구조
+s = nxt(); header(s, 'Architecture', '시스템 구조', pg())
+lead(s, [('문제 출제부터 채점까지, ', {}), BL('두 단계가 솔라나 위에서'), (' 돌아갑니다', {})])
+flow = [
+    ('1', '문제 생성', '관리자 스크립트', False, ['web3.js · spl-token · Squads SDK로 실제 형식의 거래 14건 생성', '검증 스크립트가 바이트를 다시 풀어 대조']),
+    ('2', '훈련', '참가자 브라우저', False, ['링크로 접속, 지갑 불필요', '14건에 승인·거부 선택', '정답과 이유를 바로 확인']),
+    ('3', '결과 제출', 'Solana devnet', True, ['다 풀면 결과 코드를 Memo 거래로 자동 전송', '수수료는 수집용 키가 부담', '제출 기록이 체인에 공개']),
+    ('4', '채점', 'SignDrill 프로그램', True, ['정답표 해시 등록', '응답 기록', '정답표 공개 → 대조 → 동시 놓침 계산·저장']),
+    ('5', '성적표', '관리자 브라우저', False, ['훈련 계정을 devnet에서 직접 읽어 표시', '제출 현황 화면에서 실시간 집계']),
+]
+bw, gap = 226, 32
+for i, (n, h, where, onchain, items) in enumerate(flow):
+    x = 92 + i * (bw + gap)
+    box(s, x, 250, bw, 120, fill=BLUE if onchain else TINT)
+    c = WHITE if onchain else INK
+    text(s, x, 262, bw, 30, where, size=14, color=WHITE if onchain else GRAY, align=PP_ALIGN.CENTER)
+    text(s, x, 292, bw, 60, f'{n}. {h}', size=26, color=WHITE if onchain else BLUE, font='Pretendard Bold', align=PP_ALIGN.CENTER)
+    if i < 4:
+        a = s.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Pt(x + bw + 4), Pt(298), Pt(gap - 8), Pt(24))
+        a.fill.solid(); a.fill.fore_color.rgb = BLUE; a.line.fill.background(); a.shadow.inherit = False
+    bullets(s, x, 392, bw, 220, items, size=15, after=8)
+box(s, 92, 630, 1257, 80, fill=TINT)
+text(s, 122, 630, 1200, 80, [[BL('파란 칸'), ('이 솔라나에서 실행되는 부분입니다. 서버와 데이터베이스는 없습니다. 웹은 정적 페이지이고, 결과 저장과 채점은 devnet의 거래와 프로그램 계정이 맡습니다.', {})]], size=18, anchor=MSO_ANCHOR.MIDDLE)
 
 # 9. 시범 측정
 s = nxt(); header(s, 'Traction', '시범 측정 결과', pg())
