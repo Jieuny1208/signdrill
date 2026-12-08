@@ -3,6 +3,51 @@
   "cluster": "devnet",
   "drills": [
     {
+      "label": "시범 측정 (비전문가 5명, 2026-12-09)",
+      "example": false,
+      "address": "51M2TKirBFmXkMpdKcvwvG81bt72Q42yumTZHCvL6eG2",
+      "threshold": 2,
+      "signerCount": 5,
+      "modes": [
+        "full",
+        "full",
+        "summary",
+        "full",
+        "summary"
+      ],
+      "signatures": [
+        {
+          "step": "create_drill",
+          "sig": "51YL5rrG86eiQ8ctZoCn2QE9tFEXCd6pYqvbEhr2a2o28T6N4vMbAhiMSkaKzEf7wgim8XEpf4MYwYmTcqGmtyxK"
+        },
+        {
+          "step": "record_response #1",
+          "sig": "4RwcsFUcN8fzH8gjMtXDjoSMn9E8z4bk7aMcp7orost5vcSuRfVqCfApVLfrFQQsN9hm56VRhcDvBRXXqw5RT3dE"
+        },
+        {
+          "step": "record_response #2",
+          "sig": "3jaGWh4MNvHwisFZxQftgycEWE88yjcDXiXCtKXhtSAghdH85V9Zy9D8hb4TyZBDgs1BQioZf2GmFFz27krHbUee"
+        },
+        {
+          "step": "record_response #3",
+          "sig": "fb14LZsXmqD4JsyKwtTt9po5AjxSY9pk1TY9RtD65LLyaKdpVwDpyeTaVomEFWnFap8oKyeuNZ6vevWcTwSRDUh"
+        },
+        {
+          "step": "record_response #4",
+          "sig": "PEpQVMR32dwkVD92dbCKMSbogTvajewovrj6eREgHvMkLo8NSC9WCd5zTzT4nrhpK8s4zc1WvRXxrZZhKhSUaAL"
+        },
+        {
+          "step": "record_response #5",
+          "sig": "2JroyaVYpyryu2Q3bex31qt1YXstWDT9XYaGhsMgprZQqzzb8s7oJSp2AThdDzAFG9uVNFNFfBFA9KXEEFpKAPvC"
+        },
+        {
+          "step": "finalize",
+          "sig": "57ms5xL3Rwu4Vc4bcomLvZe36ATzy7eC1PviX2GZochHsZLG1XuLtFXC38QUmyMnQdhrNUvyyKdaaZSGxGMnqS33"
+        }
+      ],
+      "recordedAt": "2026-12-08T18:12:26.384Z"
+    },
+    {
       "label": "예시 팀(가상 응답)",
       "example": true,
       "address": "2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ",
