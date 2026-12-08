@@ -4,7 +4,7 @@
 //   node scripts/collect.mjs --since 2026-12-09T04:00:00Z   이 시각 이후 제출만
 //   node scripts/collect.mjs --out submission/collected_codes.txt
 //
-// 한 기기(브라우저)에서 여러 번 풀었으면 첫 번째 시도만 쓴다.
+// 같은 기기에서 같은 이름으로 여러 번 풀었으면 첫 번째 시도만 쓴다. 이름이 다르면 다른 사람으로 센다.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -30,7 +30,7 @@ for (;;) {
 }
 all.reverse(); // 오래된 것부터
 
-const seen = new Map(); // 기기 → 첫 제출
+const seen = new Map(); // 기기+이름 → 첫 제출
 let skipped = 0;
 for (const s of all) {
   if (s.err || !s.memo || (s.blockTime ?? 0) < since) continue;
@@ -39,8 +39,9 @@ for (const s of all) {
   const [, code, attempt, device] = m;
   let r; try { r = decodeResult(code); } catch { skipped++; continue; }
   if (Object.keys(r.answers).length !== scenarios.length) { skipped++; continue; }
-  if (Number(attempt) !== 1 || seen.has(device)) { skipped++; continue; }
-  seen.set(device, { code, r, sig: s.signature, time: s.blockTime });
+  const who = `${device}:${r.name.trim().toLowerCase()}`;   // 같은 기기 + 같은 이름 = 같은 사람
+  if (seen.has(who)) { skipped++; continue; }
+  seen.set(who, { code, r, sig: s.signature, time: s.blockTime });
 }
 const rows = [...seen.values()];
 writeFileSync(path.join(root, out), rows.map((x) => x.code).join('\n') + (rows.length ? '\n' : ''));

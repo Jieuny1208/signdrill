@@ -99,7 +99,8 @@ function viewHome(q) {
     ${primer()}
     <form class="panel" id="start">
       <label for="name">이름 또는 별칭 (팀 성적표에 표시됩니다)</label>
-      <input type="text" id="name" maxlength="20" placeholder="예: 서명자 A" value="${esc(run.name)}">
+      <input type="text" id="name" maxlength="20" placeholder="예: 서명자 A" value="" required>
+      <p class="small muted" style="margin:6px 0 0">한 기기로 여러 명이 풀 때는 각자 다른 이름을 넣어 주세요. 이름이 같으면 한 사람으로 셉니다.</p>
       ${fixed ? `<input type="hidden" name="mode" value="${run.mode}">
       <p class="small muted" style="margin-top:14px">표시 방식: <b>${MODES[run.mode].label}</b> · ${MODES[run.mode].desc}</p>` : `
       <h3 style="margin-top:18px">서명 화면에 무엇이 보이는 상태로 훈련할까요</h3>
@@ -216,10 +217,12 @@ async function fetchSubmissions() {
   for (const x of list) {
     if (x.err || !x.memo || (x.blockTime ?? 0) < LIVE_SINCE) continue;
     const m = x.memo.match(/(SD1-[A-Za-z0-9_-]+)\|a=(\d+)\|d=([a-z0-9]+)/);
-    if (!m || Number(m[2]) !== 1 || seen.has(m[3])) continue;
+    if (!m) continue;
     let r; try { r = decodeResult(m[1]); } catch { continue; }
     if (Object.keys(r.answers).length !== SCN.length) continue;
-    seen.set(m[3], { code: m[1], r, time: x.blockTime, sig: x.signature });
+    const who = `${m[3]}:${r.name.trim().toLowerCase()}`;   // 같은 기기 + 같은 이름 = 같은 사람
+    if (seen.has(who)) continue;
+    seen.set(who, { code: m[1], r, time: x.blockTime, sig: x.signature });
   }
   return [...seen.values()];
 }
@@ -235,7 +238,7 @@ async function viewLive() {
   const fmt = (t) => new Date(t * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   app.innerHTML = `
     <h1>제출 현황</h1>
-    <p class="lead">참가자가 끝까지 풀면 결과가 자동으로 여기에 쌓입니다. 한 기기에서 여러 번 풀었으면 첫 번째 시도만 셉니다.</p>
+    <p class="lead">참가자가 끝까지 풀면 결과가 자동으로 여기에 쌓입니다. 같은 기기에서 같은 이름으로 여러 번 풀었으면 첫 번째 시도만 셉니다. 한 기기로 여러 명이 풀 때는 이름이 다르면 각각 셉니다.</p>
     <div class="stats">
       <div class="stat"><b>${rows.length}명</b><span>제출한 사람</span></div>
       <div class="stat bad"><b>${pct(cnt(rows, mal, 'approve'), rows.length * mal.length)}</b><span>악성 요청을 승인함</span></div>
