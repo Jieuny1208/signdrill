@@ -16,12 +16,12 @@ import {
 import { decodeResult, exampleTeam } from '../public/score.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const PROGRAM_ID = new PublicKey('BVv2AKS6Pdr7xWCoYCwdZn5vnQKDvbzABkv8rZoB215k');
+export const PROGRAM_ID = new PublicKey('GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR');
 const RPC = process.env.SOLANA_RPC ?? 'https://api.devnet.solana.com';
 const MODE_INDEX = { summary: 0, hash: 1, full: 2 };
 
 const sha = (...parts) => createHash('sha256').update(Buffer.concat(parts.map((p) => Buffer.from(p)))).digest();
-const disc = (name) => sha(`global:${name}`).subarray(0, 8);
+const IX = { create_drill: Buffer.from([0]), record_response: Buffer.from([1]), finalize: Buffer.from([2]) }; // 명령 번호
 const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
 const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); return b; };
 
@@ -39,7 +39,7 @@ const responsePda = (drill, tag) =>
 
 export function decodeDrill(data) {
   const b = Buffer.from(data);
-  if (!b.subarray(0, 8).equals(sha('account:Drill').subarray(0, 8))) throw new Error('Drill 계정이 아닙니다');
+  if (b.length !== 155 || b.subarray(0, 8).toString() !== 'sdDrill1') throw new Error('Drill 계정이 아닙니다');
   let o = 8;
   const take = (n) => { const v = b.subarray(o, o + n); o += n; return v; };
   const admin = new PublicKey(take(32)).toBase58();
@@ -93,7 +93,7 @@ async function run(args) {
       { pubkey: admin.publicKey, isSigner: true, isWritable: true },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
     ],
-    data: Buffer.concat([disc('create_drill'), u64(drillId), commitment, scenarioSetHash(), Buffer.from([scenarios.length, threshold])]),
+    data: Buffer.concat([IX.create_drill, u64(drillId), commitment, scenarioSetHash(), Buffer.from([scenarios.length, threshold])]),
   })) });
   console.log('create_drill', sigs.at(-1).sig);
 
@@ -108,7 +108,7 @@ async function run(args) {
         { pubkey: admin.publicKey, isSigner: true, isWritable: true },
         { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
       ],
-      data: Buffer.concat([disc('record_response'), tag, u32(approvalsMask(g.answers)), Buffer.from([MODE_INDEX[g.mode]])]),
+      data: Buffer.concat([IX.record_response, tag, u32(approvalsMask(g.answers)), Buffer.from([MODE_INDEX[g.mode]])]),
     })) });
     console.log(`record_response #${i + 1}`, sigs.at(-1).sig);
   }
@@ -120,7 +120,7 @@ async function run(args) {
       { pubkey: drill, isSigner: false, isWritable: true },
       { pubkey: admin.publicKey, isSigner: true, isWritable: false },
     ],
-    data: Buffer.concat([disc('finalize'), u32(mask), salt]),
+    data: Buffer.concat([IX.finalize, u32(mask), salt]),
   })) });
   console.log('finalize', sigs.at(-1).sig);
 

@@ -180,6 +180,7 @@ function viewTeam(q) {
     catch (e) { team.error = `링크의 결과 코드를 읽지 못했습니다(${e.message}).`; team.signers = []; }
     history.replaceState(null, '', '#/team');
   }
+  if (q?.get('example') === '1') { team.signers = exampleTeam()(SCN); team.isExample = true; team.error = ''; }
   const codes = store.get('sd:codes') ?? [];
   app.innerHTML = `
     <h1>팀 성적표</h1>
@@ -199,7 +200,9 @@ function viewTeam(q) {
       </div>
       <p class="cell-bad small" id="err">${esc(team.error)}</p>
     </div>
-    <div id="card"></div>`;
+    <div id="card"></div>
+    <div id="onchain"></div>`;
+  renderOnchain();
   const th = document.getElementById('th');
   const readTh = () => { team.threshold = Math.max(1, Math.min(20, parseInt(th.value, 10) || 1)); };
   document.getElementById('calc').addEventListener('click', () => {
@@ -269,6 +272,58 @@ function renderCard() {
     </div>`;
 }
 
+// ---------- 온체인 기록(devnet) ----------
+// SignDrill 프로그램의 훈련 계정을 devnet RPC에서 직접 읽어 온다. 지갑 연결이 필요 없다.
+const RPC = 'https://api.devnet.solana.com';
+const explorer = (kind, v) => `https://explorer.solana.com/${kind}/${v}?cluster=devnet`;
+async function fetchDrill(address) {
+  const r = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [address, { encoding: 'base64', commitment: 'confirmed' }] }) });
+  const j = await r.json();
+  const v = j.result?.value;
+  if (!v) throw new Error('계정을 찾지 못했습니다');
+  const b = Uint8Array.from(atob(v.data[0]), (c) => c.charCodeAt(0));
+  const dv = new DataView(b.buffer);
+  // 계정 구조: 식별자 8 | admin 32 | drill_id 8 | 정답표 커밋 32 | 문제 묶음 해시 32 | 요청 수 | 임계 | 서명자 수 | 마감 | 정답표 4 | 동시 놓침 | 업무 멈춤 | 요청별 승인 수 32
+  const n = b[112];
+  return { owner: v.owner, numScenarios: n, threshold: b[113], signerCount: b[114], finalized: b[115] === 1,
+    maliciousMask: dv.getUint32(116, true), breached: b[120], stalled: b[121], approvals: [...b.slice(122, 122 + n)] };
+}
+async function renderOnchain() {
+  const el = document.getElementById('onchain');
+  if (!el) return;
+  let meta;
+  try { const r = await fetch('onchain.json'); if (!r.ok) return; meta = await r.json(); } catch { return; }
+  if (!meta.drills?.length) return;
+  el.innerHTML = `<h2>온체인 기록 (Solana devnet)</h2>
+    <p class="muted">아래 수치는 이 페이지가 계산한 것이 아니라, SignDrill 프로그램이 체인에서 계산해 훈련 계정에 저장한 값을 devnet에서 읽어 온 것입니다.</p>
+    <p class="small">프로그램: <a class="mono" href="${explorer('address', meta.programId)}" target="_blank" rel="noopener">${esc(meta.programId)}</a></p>
+    ${meta.drills.map((d, i) => `<div class="panel" id="drill-${i}"><h3>${esc(d.label)}</h3><p class="small muted">devnet에서 읽는 중입니다.</p></div>`).join('')}`;
+  meta.drills.forEach(async (d, i) => {
+    const box = document.getElementById(`drill-${i}`);
+    try {
+      const s = await fetchDrill(d.address);
+      if (s.owner !== meta.programId) throw new Error('SignDrill 프로그램의 계정이 아닙니다');
+      const mal = SCN.filter((_, k) => (s.maliciousMask >>> k) & 1).length;
+      box.innerHTML = `<h3>${esc(d.label)}</h3>
+        ${d.example ? '<div class="notice">가상 응답으로 기록한 예시입니다. 실제 사람을 측정한 결과가 아닙니다.</div>' : ''}
+        <div class="stats">
+          <div class="stat ${s.breached ? 'bad' : 'good'}"><b>${s.breached} / ${mal}</b><span>동시 놓침 (프로그램 계산)</span></div>
+          <div class="stat ${s.stalled ? 'warn' : 'good'}"><b>${s.stalled} / ${s.numScenarios - mal}</b><span>업무 멈춤 (프로그램 계산)</span></div>
+          <div class="stat"><b>${s.signerCount}명 · 임계 ${s.threshold}</b><span>${s.finalized ? '마감됨: 정답표 공개와 대조 완료' : '진행 중: 정답표 미공개'}</span></div>
+        </div>
+        <div class="scroll"><table><thead><tr><th>요청</th><th class="c">승인 수 (체인 기록)</th></tr></thead><tbody>
+          ${SCN.map((q, k) => `<tr><td>${(s.maliciousMask >>> k) & 1 ? '<span class="pill bad">악성</span>' : '<span class="pill ok">정상</span>'} ${esc(q.type.replace(/^정상: /, ''))}</td><td class="c">${s.approvals[k]} / ${s.signerCount}</td></tr>`).join('')}
+        </tbody></table></div>
+        <p class="small" style="margin-top:12px">훈련 계정: <a class="mono" href="${explorer('address', d.address)}" target="_blank" rel="noopener">${esc(d.address)}</a></p>
+        <details><summary>이 훈련을 기록한 거래 ${d.signatures.length}건</summary>
+          <ul class="small">${d.signatures.map((x) => `<li>${esc(x.step)}: <a class="mono" href="${explorer('tx', x.sig)}" target="_blank" rel="noopener">${esc(x.sig.slice(0, 24))}…</a></li>`).join('')}</ul></details>`;
+    } catch (e) {
+      box.innerHTML = `<h3>${esc(d.label)}</h3><p class="small">devnet에서 읽지 못했습니다(${esc(e.message)}). <a href="${explorer('address', d.address)}" target="_blank" rel="noopener">탐색기에서 열기</a></p>`;
+    }
+  });
+}
+
 // ---------- 화면: 원리와 한계 ----------
 function viewAbout() {
   const mal = SCN.filter((s) => s.malicious);
@@ -290,7 +345,8 @@ function viewAbout() {
       <li>모든 문제는 <code>@solana/web3.js</code>와 <code>@solana/spl-token</code>으로 만든 실제 형식의 솔라나 거래 메시지입니다. 화면의 해시는 그 메시지 바이트의 SHA-256입니다.</li>
       <li>저장소의 검증 스크립트가 거래 바이트를 다시 풀어, 화면에 적힌 명령 이름·계정·금액이 바이트와 일치하는지 대조합니다.</li>
       <li>두 문제는 Squads v4 멀티시그의 제안 승인(ProposalApprove) 명령을 Squads 공식 라이브러리로 만들었습니다. 승인 거래에는 제안 번호만 있고 내용은 별도 계정에 있다는 실제 구조를 그대로 반영했습니다.</li>
-      <li>거래를 네트워크에 보내지 않습니다. 자체 온체인 프로그램도 없습니다.</li>
+      <li>훈련 결과는 devnet에 배포한 SignDrill 프로그램에 기록합니다. 정답표는 해시로 먼저 올리고(커밋), 응답이 모인 뒤 공개하면 프로그램이 대조해 동시 놓침과 업무 멈춤을 계산합니다. 팀 성적표 화면이 그 계정을 devnet에서 직접 읽어 보여 줍니다.</li>
+      <li>문제용 거래 자체는 네트워크에 보내지 않습니다. 보내는 것은 훈련 기록 거래뿐입니다.</li>
     </ul>
     <h2>한계</h2>
     <ul>
@@ -298,7 +354,8 @@ function viewAbout() {
       <li>Squads 제안 승인 구조를 반영한 문제는 2건입니다. 나머지는 금고가 실행할 명령을 그대로 담은 거래입니다. 제안 계정과 내용은 문제용으로 만든 것이며 실제 네트워크에 존재하지 않습니다.</li>
       <li>훈련 점수가 실제 상황의 판단을 그대로 예측한다는 근거는 아직 없습니다. 사람을 대상으로 한 측정은 하지 않았습니다.</li>
       <li>이더리움 계열에는 Cyfrin의 wise-signer 같은 서명 훈련 자료가 이미 있습니다. 이 도구는 솔라나 고유 명령과 팀 단위 임계 인원 지표에 범위를 한정합니다.</li>
-      <li>결과 코드는 암호화나 위조 방지가 되어 있지 않습니다. 팀 내부 훈련용입니다.</li>
+      <li>응답은 관리자가 모아서 체인에 기록합니다. 서명자가 자기 키로 직접 서명해 제출하는 방식이 아니므로, 관리자가 응답을 바꿔 올리는 것은 막지 못합니다.</li>
+      <li>프로그램은 devnet에만 배포했고 보안 감사를 받지 않았습니다.</li>
     </ul>`;
 }
 

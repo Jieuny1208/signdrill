@@ -1,0 +1,49 @@
+name: build-program
+
+# devnet은 SBPF v3로 빌드한 프로그램만 받는다. 새 도구는 Linux에서만 돌아가므로 여기서 빌드한다.
+on:
+  push:
+    paths:
+      - 'program/**'
+      - '.github/workflows/build-program.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Agave CLI
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/v4.4.2/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+
+      - name: Build (SBPF v3)
+        working-directory: program
+        run: |
+          solana --version
+          cargo build-sbf --arch v3
+
+      - name: Check ELF
+        run: |
+          ls -la program/target/deploy/
+          readelf -h program/target/deploy/signdrill.so | grep -i flags
+          sha256sum program/target/deploy/signdrill.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signdrill-so
+          path: program/target/deploy/signdrill.so
+
+      - name: Publish as release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete program-latest --yes --cleanup-tag || true
+          gh release create program-latest program/target/deploy/signdrill.so \
+            --title "SignDrill program build" \
+            --notes "Built from ${{ github.sha }} with cargo build-sbf --arch v3"

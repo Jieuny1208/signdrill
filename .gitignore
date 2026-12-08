@@ -4,3 +4,7 @@ node_modules/
 
 .vercel
 .devnet-keypair.json
+.program-keypair.json
+program/target/
+submission/*.pdf
+*.so

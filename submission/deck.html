@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>SignDrill 프로젝트 소개서</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root { --bg:#f4f2ee; --ink:#1b1d21; --muted:#5d636c; --line:#d9d5cc; --accent:#2b4c7e; --bad:#a3271f; --bad-bg:#f8e4e1; --ok:#1f6b45; --ok-bg:#e3f1e8; --warn:#8a5a00; --warn-bg:#f7ecd2; --panel:#fff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #888; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: var(--ink); }
+  .s { width: 1280px; height: 720px; background: var(--bg); padding: 56px 72px 48px; position: relative; overflow: hidden; page-break-after: always; display: flex; flex-direction: column; }
+  .s:last-child { page-break-after: auto; }
+  .kicker { font-size: 17px; color: var(--accent); font-weight: 700; letter-spacing: .02em; margin-bottom: 10px; }
+  h1 { font-size: 44px; line-height: 1.22; margin: 0 0 18px; letter-spacing: -.02em; }
+  h2 { font-size: 22px; margin: 0 0 8px; }
+  p, li { font-size: 21px; line-height: 1.55; margin: 0 0 10px; }
+  .muted { color: var(--muted); } .small { font-size: 15px; line-height: 1.5; }
+  .foot { position: absolute; left: 72px; right: 72px; bottom: 22px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .cols { display: grid; gap: 36px; flex: 1; min-height: 0; }
+  .c2 { grid-template-columns: 1fr 1fr; } .c3 { grid-template-columns: repeat(3, 1fr); } .c46 { grid-template-columns: 42fr 58fr; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; }
+  .num { font-size: 60px; font-weight: 800; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .bad { color: var(--bad); } .ok { color: var(--ok); } .acc { color: var(--accent); }
+  .pill { display: inline-block; font-size: 14px; font-weight: 700; border-radius: 999px; padding: 2px 10px; }
+  .pill.bad { background: var(--bad-bg); } .pill.ok { background: var(--ok-bg); } .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .shot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; height: 100%; }
+  .shot img { width: 100%; display: block; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 17px; vertical-align: top; line-height: 1.4; }
+  th { color: var(--muted); font-size: 14px; font-weight: 600; }
+  code { font-family: Consolas, monospace; font-size: .88em; background: #e9e6df; padding: 1px 5px; border-radius: 4px; }
+  .step { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; }
+  .step > b { flex: 0 0 34px; height: 34px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 17px; }
+  .step div { font-size: 19px; line-height: 1.45; }
+  .cover { background: var(--accent); color: #fff; justify-content: center; }
+  .cover h1 { font-size: 64px; margin-bottom: 14px; } .cover p { font-size: 26px; opacity: .92; max-width: 900px; }
+  .cover .meta { position: absolute; left: 72px; bottom: 56px; font-size: 19px; opacity: .85; line-height: 1.6; }
+  .src { font-size: 13px; color: var(--muted); margin-top: auto; padding-top: 10px; }
+  ul { padding-left: 24px; margin: 0; }
+  .todo { background: #ffe9a8; padding: 0 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<section class="s cover">
+  <div style="font-size:20px;font-weight:700;opacity:.85;margin-bottom:18px">부산 블록체인 해커톤 2026 · Secure the Chain</div>
+  <h1>◆ SignDrill</h1>
+  <p>당신 팀의 서명자는 몇 명이 속을까요.<br>프로토콜·DAO 금고 서명자를 위한 모의 공격 훈련</p>
+  <div class="meta">팀 부기온앤온<br>signdrill.vercel.app</div>
+</section>
+
+<section class="s">
+  <div class="kicker">문제</div>
+  <h1>2.8억 달러는 코드가 아니라<br>서명 두 번에서 빠져나갔습니다</h1>
+  <div class="cols c46">
+    <div>
+      <div class="num bad">2 / 5</div>
+      <p class="muted" style="margin-top:10px">Drift 보안위원회 서명자 다섯 명 중<br>속은 사람의 수이자 승인에 필요한 인원</p>
+    </div>
+    <div>
+      <ul>
+        <li><b>2026년 4월 1일</b>, Drift Protocol에서 약 2.7~2.85억 달러가 유출됐습니다.</li>
+        <li>스마트 계약 결함이 아니었습니다. 서명자 두 명이 내용을 오인한 채 서명을 해 주었습니다.</li>
+        <li>그 서명은 <b>durable nonce</b> 거래여서 만료되지 않았고, 일주일 넘게 보관됐다가 제출됐습니다.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="src">출처: BlockSec, "Drift Protocol Incident: Multisig Governance Compromise via Durable Nonce Exploitation" · CoinDesk 2026-04-05. 피해액은 출처에 따라 2.7억~2.853억 달러.</div>
+  <div class="foot"><span>SignDrill</span><span>2</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">빈틈</div>
+  <h1>멀티시그는 한 명이 속아도 버팁니다.<br>임계 인원이 함께 속으면 뚫립니다.</h1>
+  <div class="cols c3" style="margin-top:8px;align-items:start;flex:0 0 auto">
+    <div class="card"><h2>있는 것</h2><p>서명 내용을 풀어서 보여 주는 도구, 서명 전 시뮬레이션, 감사받은 계약.</p></div>
+    <div class="card"><h2>없는 것</h2><p>서명자들이 악성 요청을 <b>실제로 걸러내는지</b> 재는 방법. 그것도 한 명이 아니라 <b>팀 단위</b>로.</p></div>
+    <div class="card"><h2>비슷한 것</h2><p>기업은 직원에게 가짜 피싱 메일을 보내 클릭률을 잽니다. 서명 요청에는 그런 훈련이 없습니다.</p></div>
+  </div>
+  <div class="src">이더리움 계열에는 개인용 서명 훈련(Cyfrin wise-signer)이 있습니다. 저장소를 확인한 결과 솔라나 문항과 팀 단위 지표는 없었습니다.</div>
+  <div class="foot"><span>SignDrill</span><span>3</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">해법</div>
+  <h1>피싱 모의훈련을 서명 요청에 적용했습니다</h1>
+  <div class="cols c2">
+    <div>
+      <div class="step"><b>1</b><div><b>출제</b> · 정상 요청과 악성 요청을 섞어 서명자에게 보냅니다. 문제는 실제 형식의 솔라나 거래입니다.</div></div>
+      <div class="step"><b>2</b><div><b>판단</b> · 서명자는 승인 또는 거부를 고릅니다. 실제 키는 쓰지 않습니다.</div></div>
+      <div class="step"><b>3</b><div><b>기록</b> · 응답이 솔라나 프로그램에 기록됩니다. 정답표는 해시로만 올라가 있어 훈련 중에는 볼 수 없습니다.</div></div>
+      <div class="step"><b>4</b><div><b>채점</b> · 정답표를 공개하면 프로그램이 대조하고 팀 성적을 계산합니다.</div></div>
+    </div>
+    <div class="card" style="align-self:start">
+      <h2>재는 것</h2>
+      <p><span class="pill bad bad">동시 놓침</span> 악성 요청 하나에 임계 인원 이상이 승인한 수. 실제였다면 실행됐습니다.</p>
+      <p><span class="pill warn">업무 멈춤</span> 정상 요청에 승인이 모자란 수. 무조건 거부하는 팀을 가려냅니다.</p>
+      <p style="margin:0"><span class="pill ok ok">표시 방식별 차이</span> 요약만, 해시만, 명령 전체가 보일 때의 놓침 비율.</p>
+    </div>
+  </div>
+  <div class="foot"><span>SignDrill</span><span>4</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">시연 · 출제 화면</div>
+  <h1 style="font-size:36px">같은 요청, 보이는 정보만 다릅니다</h1>
+  <div class="cols c2" style="gap:24px">
+    <div style="display:flex;flex-direction:column;min-height:0">
+      <p class="small muted" style="margin-bottom:6px"><b>요약만 보일 때</b> · "제안 42번 승인, 배포 설정 정리"</p>
+      <div class="shot" style="flex:0 0 auto;height:auto;max-height:100%"><img src="shots/q-m8-summary.png" alt="요약만 보이는 서명 요청 화면" style="margin-top:-150px"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;min-height:0">
+      <p class="small muted" style="margin-bottom:6px"><b>명령 전체가 보일 때</b> · 만료 없는 nonce + Squads 제안 승인</p>
+      <div class="shot" style="flex:1"><img src="shots/q-m8-full.png" alt="명령 목록 전체가 보이는 서명 요청 화면" style="margin-top:-230px"></div>
+    </div>
+  </div>
+  <p class="small muted" style="margin:10px 0 0">이 문제는 Drift 사고의 구조를 단순화한 것입니다. 승인 거래에는 제안 번호만 있고, 제안이 실제로 하는 일(업그레이드 권한 이전)은 따로 열어 봐야 보입니다.</p>
+  <div class="foot"><span>SignDrill</span><span>5</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">시연 · 팀 성적표</div>
+  <h1 style="font-size:36px">한 명씩은 잘해도, 팀은 뚫릴 수 있습니다</h1>
+  <div class="cols c46" style="gap:28px">
+    <div>
+      <p>악성 요청마다 승인한 사람 수를 세고, 임계 인원(예: 5명 중 2명)에 닿았는지 봅니다.</p>
+      <p>오른쪽 예시에서 서명자 다섯 명의 개인 정답률은 71~93%입니다. 그런데 악성 요청 8건 중 <b class="bad">3건</b>이 두 명 이상의 승인을 받았습니다.</p>
+      <p class="small muted">오른쪽 화면은 설명용 가상 응답입니다. 실제 측정 결과가 아닙니다.</p>
+    </div>
+    <div class="shot"><img src="shots/team.png" alt="팀 성적표 화면" style="margin-top:-525px"></div>
+  </div>
+  <div class="foot"><span>SignDrill</span><span>6</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">문제 묶음</div>
+  <h1 style="font-size:36px">솔라나 거래 형식으로 만든 악성 유형 8종</h1>
+  <table>
+    <tr><th style="width:30%">유형</th><th>거래에 실제로 들어 있는 것</th></tr>
+    <tr><td>만료 없는 사전 서명</td><td><code>AdvanceNonceAccount</code>로 시작하는 거래. 서명을 받아 둔 사람이 원하는 때 제출</td></tr>
+    <tr><td>사전 서명한 Squads 제안 승인</td><td>nonce + Squads v4 <code>ProposalApprove</code>. 제안 내용은 업그레이드 권한 이전</td></tr>
+    <tr><td>계정 소유 프로그램 변경</td><td>System Program <code>Assign</code>. 송금은 없지만 통제권이 넘어감</td></tr>
+    <tr><td>토큰 계정 주인 변경</td><td>SPL Token <code>SetAuthority</code>(AccountOwner)</td></tr>
+    <tr><td>무제한 위임</td><td>SPL Token <code>Approve</code>, 한도 u64 최댓값</td></tr>
+    <tr><td>업그레이드 권한 이전</td><td>BPF Upgradeable Loader <code>SetAuthority</code></td></tr>
+    <tr><td>끼워 넣은 추가 명령</td><td>정상 송금 뒤 두 번째 송금. 공유된 해시와 서명 화면 해시가 다름</td></tr>
+    <tr><td>닮은 주소 수취인</td><td>주소록 주소와 앞 4자·뒤 3자가 같은 다른 주소</td></tr>
+  </table>
+  <p class="small muted" style="margin-top:12px">정상 요청 6종도 섞습니다(우선 수수료, 메모, 위임 해제 등). 낯설다는 이유만으로 거부하면 틀립니다. 문제 화면에는 주소록 이름표가 붙지 않고 순서는 매번 섞입니다.</p>
+  <div class="foot"><span>SignDrill</span><span>7</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">솔라나 프로그램</div>
+  <h1 style="font-size:36px">정답표는 해시로 먼저 올리고, 채점은 체인이 합니다</h1>
+  <div class="cols c2">
+    <div>
+      <div class="step"><b>1</b><div><code>create_drill</code> · 정답표의 해시, 문제 묶음 해시, 임계 인원을 기록</div></div>
+      <div class="step"><b>2</b><div><code>record_response</code> · 서명자별 승인·거부 비트를 기록. 이름 대신 가명 해시만 올라감</div></div>
+      <div class="step"><b>3</b><div><code>finalize</code> · 공개한 정답표를 해시와 대조한 뒤 동시 놓침과 업무 멈춤을 계산</div></div>
+      <p class="small muted" style="margin-top:6px">훈련 중에는 체인에서 정답을 볼 수 없고, 응답이 모인 뒤에 정답표를 바꿔 성적을 고칠 수도 없습니다.</p>
+    </div>
+    <div class="card" style="align-self:start">
+      <h2>배포 정보</h2>
+      <p class="small">프로그램 주소 (devnet)<br><code style="font-size:14px">BVv2AKS6Pdr7xWCoYCwdZn5vnQKDvbzABkv8rZoB215k</code></p>
+      <p class="small"><span class="todo">[배포·거래 전송 후 기입: 훈련 계정 주소, 거래 링크]</span></p>
+      <h2 style="margin-top:14px">문제 생성과 검증</h2>
+      <p class="small" style="margin:0">문제는 <code>@solana/web3.js</code>, <code>@solana/spl-token</code>, <code>@sqds/multisig</code>로 만든 실제 형식의 거래입니다. 검증 스크립트가 거래 바이트를 다시 풀어 화면 내용과 대조합니다(187항목).</p>
+    </div>
+  </div>
+  <div class="foot"><span>SignDrill</span><span>8</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">시범 측정</div>
+  <h1 style="font-size:36px"><span class="todo">[시범 측정 결과가 들어오면 채움]</span></h1>
+  <p class="muted">6명을 두 그룹(요약만 / 명령 전체)으로 나눠 한 번씩 풀게 한 결과를 넣을 자리입니다. 수치가 없으면 이 장은 뺍니다.</p>
+  <div class="foot"><span>SignDrill</span><span>9</span></div>
+</section>
+
+<section class="s">
+  <div class="kicker">누가 쓰는가, 그리고 한계</div>
+  <h1 style="font-size:36px">금고를 여러 명이 지키는 팀이면 모두 대상입니다</h1>
+  <div class="cols c2">
+    <div class="card">
+      <h2>대상과 사업 모델 (가정)</h2>
+      <ul>
+        <li>프로토콜 보안위원회, DAO·재단 금고 운영팀, 수탁 사업자</li>
+        <li>팀 단위 구독: 분기별 훈련과 성적 보고서</li>
+        <li>감사 업체·멀티시그 서비스와 제휴해 감사 뒤 단계로 제공</li>
+      </ul>
+      <p class="small muted" style="margin-top:10px">아직 접촉한 고객은 없습니다. 위 내용은 검증 전 가정입니다.</p>
+    </div>
+    <div class="card">
+      <h2>한계</h2>
+      <ul>
+        <li>특정 지갑이나 멀티시그 서비스의 화면을 재현한 것이 아닙니다.</li>
+        <li>훈련 점수가 실제 상황의 판단을 예측하는지는 아직 검증하지 못했습니다.</li>
+        <li>응답은 관리자가 대신 기록합니다. 서명자가 직접 서명해 제출하는 방식은 다음 단계입니다.</li>
+        <li>문제가 14건으로 고정돼 있습니다. 반복 훈련에는 문제 생성기가 필요합니다.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>SignDrill · github <span class="todo">[저장소 주소]</span> · signdrill.vercel.app</span><span>10</span></div>
+</section>
+
+</body>
+</html>

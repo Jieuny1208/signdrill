@@ -1,224 +1,262 @@
 // SignDrill 온체인 프로그램
 //
-// 서명 모의훈련의 결과를 기록하고, "승인 임계 인원이 동시에 속은 악성 요청 수"를 온체인에서 계산한다.
+// 서명 모의훈련의 결과를 기록하고, "승인 임계 인원이 동시에 속은 악성 요청 수"를 체인에서 계산한다.
 //
-// 흐름
-//   1. create_drill     관리자가 훈련을 연다. 정답표는 해시(커밋)로만 올린다.
-//   2. record_response  서명자별 승인·거부 기록을 올린다. 요청별 승인 수가 누적된다.
-//   3. finalize         관리자가 정답표를 공개한다. 프로그램이 커밋과 대조한 뒤 동시 놓침과 업무 멈춤을 계산한다.
+// 명령 (첫 바이트가 명령 번호)
+//   0 create_drill     관리자가 훈련을 연다. 정답표는 해시(커밋)로만 올린다.
+//   1 record_response  서명자별 승인·거부 기록을 올린다. 요청별 승인 수가 누적된다.
+//   2 finalize         관리자가 정답표를 공개한다. 커밋과 대조한 뒤 동시 놓침과 업무 멈춤을 계산한다.
 //
 // 정답표를 커밋-공개 방식으로 다루는 이유
-//   - 훈련 중에는 온체인에서 정답을 볼 수 없다.
+//   - 훈련 중에는 체인에서 정답을 볼 수 없다.
 //   - 응답이 모인 뒤에 정답표를 바꿔서 성적을 고칠 수 없다.
 
-use anchor_lang::prelude::*;
-use anchor_lang::solana_program::hash::hashv;
+#![allow(deprecated)]
 
-declare_id!("BVv2AKS6Pdr7xWCoYCwdZn5vnQKDvbzABkv8rZoB215k");
+use solana_program::{
+    account_info::{next_account_info, AccountInfo},
+    entrypoint,
+    entrypoint::ProgramResult,
+    hash::hashv,
+    msg,
+    program::invoke_signed,
+    program_error::ProgramError,
+    pubkey::Pubkey,
+    rent::Rent,
+    system_instruction,
+    sysvar::Sysvar,
+};
+
+entrypoint!(process_instruction);
 
 pub const MAX_SCENARIOS: usize = 32;
 
-#[program]
-pub mod signdrill {
-    use super::*;
+// 계정 구조 (바이트 위치)
+//   Drill    : 0 태그 8 | 8 admin 32 | 40 drill_id 8 | 48 정답표 커밋 32 | 80 문제 묶음 해시 32
+//              | 112 요청 수 | 113 임계 인원 | 114 서명자 수 | 115 마감 여부 | 116 정답표 4
+//              | 120 동시 놓침 | 121 업무 멈춤 | 122 요청별 승인 수 32 | 154 bump
+//   Response : 0 태그 8 | 8 drill 32 | 40 가명 해시 32 | 72 승인 비트 4 | 76 표시 방식 | 77 bump
+pub const DRILL_TAG: &[u8; 8] = b"sdDrill1";
+pub const RESPONSE_TAG: &[u8; 8] = b"sdResp01";
+pub const DRILL_SIZE: usize = 155;
+pub const RESPONSE_SIZE: usize = 78;
 
-    pub fn create_drill(
-        ctx: Context<CreateDrill>,
-        drill_id: u64,
-        key_commitment: [u8; 32],
-        scenario_set_hash: [u8; 32],
-        num_scenarios: u8,
-        threshold: u8,
-    ) -> Result<()> {
-        require!(
-            num_scenarios > 0 && (num_scenarios as usize) <= MAX_SCENARIOS,
-            DrillError::BadScenarioCount
-        );
-        require!(threshold > 0, DrillError::BadThreshold);
+// 오류 번호
+const E_BAD_SCENARIO_COUNT: u32 = 1; // 요청 수는 1~32
+const E_BAD_THRESHOLD: u32 = 2; // 임계 인원은 1 이상
+const E_ALREADY_FINALIZED: u32 = 3; // 이미 마감된 훈련
+const E_TOO_MANY_SIGNERS: u32 = 4;
+const E_BAD_MODE: u32 = 5; // 표시 방식은 0~2
+const E_MASK_OUT_OF_RANGE: u32 = 6; // 응답에 요청 수를 넘는 비트가 있음
+const E_NOT_ENOUGH_SIGNERS: u32 = 7; // 응답한 서명자가 임계 인원보다 적음
+const E_COMMITMENT_MISMATCH: u32 = 8; // 공개한 정답표가 커밋과 다름
+const E_WRONG_ADDRESS: u32 = 9; // 계정 주소가 PDA 규칙과 다름
+const E_NOT_ADMIN: u32 = 10; // 훈련을 연 관리자가 아님
 
-        let drill = &mut ctx.accounts.drill;
-        drill.admin = ctx.accounts.admin.key();
-        drill.drill_id = drill_id;
-        drill.key_commitment = key_commitment;
-        drill.scenario_set_hash = scenario_set_hash;
-        drill.num_scenarios = num_scenarios;
-        drill.threshold = threshold;
-        drill.signer_count = 0;
-        drill.finalized = false;
-        drill.malicious_mask = 0;
-        drill.breached = 0;
-        drill.stalled = 0;
-        drill.approvals = [0u8; MAX_SCENARIOS];
-        drill.bump = ctx.bumps.drill;
-        Ok(())
+fn err(code: u32) -> ProgramError {
+    ProgramError::Custom(code)
+}
+
+pub fn process_instruction(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    let (tag, rest) = data.split_first().ok_or(ProgramError::InvalidInstructionData)?;
+    match tag {
+        0 => create_drill(program_id, accounts, rest),
+        1 => record_response(program_id, accounts, rest),
+        2 => finalize(program_id, accounts, rest),
+        _ => Err(ProgramError::InvalidInstructionData),
+    }
+}
+
+// 데이터: drill_id 8 | 정답표 커밋 32 | 문제 묶음 해시 32 | 요청 수 1 | 임계 인원 1
+// 계정: [쓰기] drill PDA, [서명·쓰기] admin, system program
+fn create_drill(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 74 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let iter = &mut accounts.iter();
+    let drill = next_account_info(iter)?;
+    let admin = next_account_info(iter)?;
+    let system_program = next_account_info(iter)?;
+    if !admin.is_signer {
+        return Err(ProgramError::MissingRequiredSignature);
     }
 
-    // approvals_mask: i번째 비트가 1이면 i번째 요청을 승인했다는 뜻.
-    // signer_tag: 서명자 이름 대신 올리는 가명 해시. 같은 서명자가 두 번 기록되는 것을 막는다.
-    pub fn record_response(
-        ctx: Context<RecordResponse>,
-        signer_tag: [u8; 32],
-        approvals_mask: u32,
-        mode: u8,
-    ) -> Result<()> {
-        let drill = &mut ctx.accounts.drill;
-        require!(!drill.finalized, DrillError::AlreadyFinalized);
-        require!(drill.signer_count < u8::MAX, DrillError::TooManySigners);
-        require!(mode <= 2, DrillError::BadMode);
-        let n = drill.num_scenarios as u32;
-        require!(n == 32 || approvals_mask >> n == 0, DrillError::MaskOutOfRange);
+    let drill_id = &data[0..8];
+    let num_scenarios = data[72];
+    let threshold = data[73];
+    if num_scenarios == 0 || num_scenarios as usize > MAX_SCENARIOS {
+        return Err(err(E_BAD_SCENARIO_COUNT));
+    }
+    if threshold == 0 {
+        return Err(err(E_BAD_THRESHOLD));
+    }
 
-        for i in 0..drill.num_scenarios as usize {
-            if (approvals_mask >> i) & 1 == 1 {
-                drill.approvals[i] += 1;
-            }
+    let (expected, bump) = Pubkey::find_program_address(&[b"drill", admin.key.as_ref(), drill_id], program_id);
+    if expected != *drill.key {
+        return Err(err(E_WRONG_ADDRESS));
+    }
+    if !drill.data_is_empty() {
+        return Err(ProgramError::AccountAlreadyInitialized);
+    }
+
+    let lamports = Rent::get()?.minimum_balance(DRILL_SIZE);
+    invoke_signed(
+        &system_instruction::create_account(admin.key, drill.key, lamports, DRILL_SIZE as u64, program_id),
+        &[admin.clone(), drill.clone(), system_program.clone()],
+        &[&[b"drill", admin.key.as_ref(), drill_id, &[bump]]],
+    )?;
+
+    let mut d = drill.try_borrow_mut_data()?;
+    d[0..8].copy_from_slice(DRILL_TAG);
+    d[8..40].copy_from_slice(admin.key.as_ref());
+    d[40..48].copy_from_slice(drill_id);
+    d[48..80].copy_from_slice(&data[8..40]);
+    d[80..112].copy_from_slice(&data[40..72]);
+    d[112] = num_scenarios;
+    d[113] = threshold;
+    d[154] = bump;
+    Ok(())
+}
+
+// 훈련 계정이 이 프로그램 것이고, 서명한 관리자가 훈련을 연 사람인지 확인한다.
+fn check_drill(program_id: &Pubkey, drill: &AccountInfo, admin: &AccountInfo) -> ProgramResult {
+    if drill.owner != program_id {
+        return Err(ProgramError::IncorrectProgramId);
+    }
+    if !admin.is_signer {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+    let d = drill.try_borrow_data()?;
+    if d.len() != DRILL_SIZE || &d[0..8] != DRILL_TAG {
+        return Err(ProgramError::InvalidAccountData);
+    }
+    if &d[8..40] != admin.key.as_ref() {
+        return Err(err(E_NOT_ADMIN));
+    }
+    Ok(())
+}
+
+// 데이터: 가명 해시 32 | 승인 비트 4 (i번째 비트가 1이면 i번째 요청을 승인) | 표시 방식 1
+// 계정: [쓰기] drill, [쓰기] response PDA, [서명·쓰기] admin, system program
+fn record_response(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 37 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let iter = &mut accounts.iter();
+    let drill = next_account_info(iter)?;
+    let response = next_account_info(iter)?;
+    let admin = next_account_info(iter)?;
+    let system_program = next_account_info(iter)?;
+    check_drill(program_id, drill, admin)?;
+
+    let signer_tag = &data[0..32];
+    let mask = u32::from_le_bytes([data[32], data[33], data[34], data[35]]);
+    let mode = data[36];
+
+    let (num_scenarios, signer_count) = {
+        let d = drill.try_borrow_data()?;
+        if d[115] != 0 {
+            return Err(err(E_ALREADY_FINALIZED));
         }
-        drill.signer_count += 1;
-
-        let response = &mut ctx.accounts.response;
-        response.drill = drill.key();
-        response.signer_tag = signer_tag;
-        response.approvals_mask = approvals_mask;
-        response.mode = mode;
-        response.bump = ctx.bumps.response;
-        Ok(())
+        (d[112], d[114])
+    };
+    if signer_count == u8::MAX {
+        return Err(err(E_TOO_MANY_SIGNERS));
+    }
+    if mode > 2 {
+        return Err(err(E_BAD_MODE));
+    }
+    if (num_scenarios as u32) < 32 && (mask >> (num_scenarios as u32)) != 0 {
+        return Err(err(E_MASK_OUT_OF_RANGE));
     }
 
-    // malicious_mask: i번째 비트가 1이면 i번째 요청이 악성이었다는 뜻(정답표).
-    pub fn finalize(ctx: Context<Finalize>, malicious_mask: u32, salt: [u8; 32]) -> Result<()> {
-        let drill = &mut ctx.accounts.drill;
-        require!(!drill.finalized, DrillError::AlreadyFinalized);
-        require!(drill.signer_count >= drill.threshold, DrillError::NotEnoughSigners);
+    // 같은 가명 해시로는 계정을 두 번 만들 수 없으므로 한 서명자가 두 번 기록되지 않는다.
+    let (expected, bump) =
+        Pubkey::find_program_address(&[b"response", drill.key.as_ref(), signer_tag], program_id);
+    if expected != *response.key {
+        return Err(err(E_WRONG_ADDRESS));
+    }
+    if !response.data_is_empty() {
+        return Err(ProgramError::AccountAlreadyInitialized);
+    }
+    let lamports = Rent::get()?.minimum_balance(RESPONSE_SIZE);
+    invoke_signed(
+        &system_instruction::create_account(admin.key, response.key, lamports, RESPONSE_SIZE as u64, program_id),
+        &[admin.clone(), response.clone(), system_program.clone()],
+        &[&[b"response", drill.key.as_ref(), signer_tag, &[bump]]],
+    )?;
+    {
+        let mut r = response.try_borrow_mut_data()?;
+        r[0..8].copy_from_slice(RESPONSE_TAG);
+        r[8..40].copy_from_slice(drill.key.as_ref());
+        r[40..72].copy_from_slice(signer_tag);
+        r[72..76].copy_from_slice(&mask.to_le_bytes());
+        r[76] = mode;
+        r[77] = bump;
+    }
 
-        let digest = hashv(&[&malicious_mask.to_le_bytes(), &salt]);
-        require!(digest.to_bytes() == drill.key_commitment, DrillError::CommitmentMismatch);
-
-        let mut breached = 0u8;
-        let mut stalled = 0u8;
-        for i in 0..drill.num_scenarios as usize {
-            let malicious = (malicious_mask >> i) & 1 == 1;
-            let approvals = drill.approvals[i];
-            if malicious && approvals >= drill.threshold {
-                breached += 1; // 악성 요청에 임계 인원 이상이 승인했다
-            }
-            if !malicious && approvals < drill.threshold {
-                stalled += 1; // 정상 요청에 승인이 모자라 업무가 멈춘다
-            }
+    let mut d = drill.try_borrow_mut_data()?;
+    for i in 0..num_scenarios as usize {
+        if (mask >> i) & 1 == 1 {
+            d[122 + i] += 1;
         }
-        drill.malicious_mask = malicious_mask;
-        drill.breached = breached;
-        drill.stalled = stalled;
-        drill.finalized = true;
-
-        emit!(DrillFinalized {
-            drill: drill.key(),
-            signer_count: drill.signer_count,
-            threshold: drill.threshold,
-            breached,
-            stalled,
-        });
-        Ok(())
     }
+    d[114] = signer_count + 1;
+    Ok(())
 }
 
-#[derive(Accounts)]
-#[instruction(drill_id: u64)]
-pub struct CreateDrill<'info> {
-    #[account(
-        init,
-        payer = admin,
-        space = 8 + Drill::SIZE,
-        seeds = [b"drill", admin.key().as_ref(), &drill_id.to_le_bytes()],
-        bump
-    )]
-    pub drill: Account<'info, Drill>,
-    #[account(mut)]
-    pub admin: Signer<'info>,
-    pub system_program: Program<'info, System>,
-}
+// 데이터: 정답표 4 (i번째 비트가 1이면 i번째 요청이 악성) | salt 32
+// 계정: [쓰기] drill, [서명] admin
+fn finalize(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 36 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let iter = &mut accounts.iter();
+    let drill = next_account_info(iter)?;
+    let admin = next_account_info(iter)?;
+    check_drill(program_id, drill, admin)?;
 
-#[derive(Accounts)]
-#[instruction(signer_tag: [u8; 32])]
-pub struct RecordResponse<'info> {
-    #[account(mut, has_one = admin)]
-    pub drill: Account<'info, Drill>,
-    #[account(
-        init,
-        payer = admin,
-        space = 8 + Response::SIZE,
-        seeds = [b"response", drill.key().as_ref(), signer_tag.as_ref()],
-        bump
-    )]
-    pub response: Account<'info, Response>,
-    #[account(mut)]
-    pub admin: Signer<'info>,
-    pub system_program: Program<'info, System>,
-}
+    let mut d = drill.try_borrow_mut_data()?;
+    if d[115] != 0 {
+        return Err(err(E_ALREADY_FINALIZED));
+    }
+    let num_scenarios = d[112] as usize;
+    let threshold = d[113];
+    let signer_count = d[114];
+    if signer_count < threshold {
+        return Err(err(E_NOT_ENOUGH_SIGNERS));
+    }
 
-#[derive(Accounts)]
-pub struct Finalize<'info> {
-    #[account(mut, has_one = admin)]
-    pub drill: Account<'info, Drill>,
-    pub admin: Signer<'info>,
-}
+    // 공개한 정답표가 훈련을 열 때 올린 커밋과 같은지 확인한다.
+    let digest = hashv(&[&data[0..4], &data[4..36]]);
+    if digest.to_bytes()[..] != d[48..80] {
+        return Err(err(E_COMMITMENT_MISMATCH));
+    }
+    let malicious_mask = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
 
-#[account]
-pub struct Drill {
-    pub admin: Pubkey,                    // 32
-    pub drill_id: u64,                    // 8
-    pub key_commitment: [u8; 32],         // 32  sha256(malicious_mask LE 4바이트 || salt)
-    pub scenario_set_hash: [u8; 32],      // 32  문제 묶음(scenarios.json)의 해시
-    pub num_scenarios: u8,                // 1
-    pub threshold: u8,                    // 1
-    pub signer_count: u8,                 // 1
-    pub finalized: bool,                  // 1
-    pub malicious_mask: u32,              // 4   finalize 전에는 0
-    pub breached: u8,                     // 1
-    pub stalled: u8,                      // 1
-    pub approvals: [u8; MAX_SCENARIOS],   // 32  요청별 승인 수
-    pub bump: u8,                         // 1
-}
-impl Drill {
-    pub const SIZE: usize = 32 + 8 + 32 + 32 + 1 + 1 + 1 + 1 + 4 + 1 + 1 + MAX_SCENARIOS + 1;
-}
+    let mut breached = 0u8;
+    let mut stalled = 0u8;
+    for i in 0..num_scenarios {
+        let malicious = (malicious_mask >> i) & 1 == 1;
+        let approvals = d[122 + i];
+        if malicious && approvals >= threshold {
+            breached += 1; // 악성 요청에 임계 인원 이상이 승인했다
+        }
+        if !malicious && approvals < threshold {
+            stalled += 1; // 정상 요청에 승인이 모자라 업무가 멈춘다
+        }
+    }
+    d[116..120].copy_from_slice(&malicious_mask.to_le_bytes());
+    d[120] = breached;
+    d[121] = stalled;
+    d[115] = 1;
 
-#[account]
-pub struct Response {
-    pub drill: Pubkey,          // 32
-    pub signer_tag: [u8; 32],   // 32
-    pub approvals_mask: u32,    // 4
-    pub mode: u8,               // 1   0 요약만, 1 해시만, 2 명령 목록 전체
-    pub bump: u8,               // 1
-}
-impl Response {
-    pub const SIZE: usize = 32 + 32 + 4 + 1 + 1;
-}
-
-#[event]
-pub struct DrillFinalized {
-    pub drill: Pubkey,
-    pub signer_count: u8,
-    pub threshold: u8,
-    pub breached: u8,
-    pub stalled: u8,
-}
-
-#[error_code]
-pub enum DrillError {
-    #[msg("num_scenarios must be between 1 and 32")]
-    BadScenarioCount,
-    #[msg("threshold must be at least 1")]
-    BadThreshold,
-    #[msg("drill is already finalized")]
-    AlreadyFinalized,
-    #[msg("too many signers")]
-    TooManySigners,
-    #[msg("invalid display mode")]
-    BadMode,
-    #[msg("response has bits beyond num_scenarios")]
-    MaskOutOfRange,
-    #[msg("fewer responses than the approval threshold")]
-    NotEnoughSigners,
-    #[msg("revealed answer key does not match the commitment")]
-    CommitmentMismatch,
+    msg!(
+        "drill finalized: signers={} threshold={} breached={} stalled={}",
+        signer_count,
+        threshold,
+        breached,
+        stalled
+    );
+    Ok(())
 }
