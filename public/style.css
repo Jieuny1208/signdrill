@@ -26,7 +26,7 @@ a { color: var(--accent); }
 .top nav a:hover, .top nav a.on { color: var(--ink); }
 main { max-width: 860px; margin: 0 auto; padding: 28px 16px 48px; }
 .foot { max-width: 860px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 13px; }
-h1 { font-size: clamp(26px, 5vw, 38px); line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.02em; text-wrap: balance; }
+h1 { font-size: clamp(26px, 5vw, 38px); line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.02em; text-wrap: balance; word-break: keep-all; }
 h2 { font-size: 20px; margin: 32px 0 10px; }
 h3 { font-size: 16px; margin: 0 0 6px; }
 p { margin: 0 0 12px; }
@@ -64,7 +64,7 @@ label { font-size: 14px; color: var(--muted); display: block; margin-bottom: 4px
 .ix { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 10px; background: var(--bg); }
 .ix h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .ix h4 em { font-style: normal; color: var(--muted); font-weight: 400; }
-.tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; white-space: nowrap; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin-left: 6px; max-width: 100%; word-break: keep-all; }
 .verdict { font-weight: 700; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
 .verdict.right { background: var(--ok-bg); color: var(--ok); } .verdict.wrong { background: var(--bad-bg); color: var(--bad); }
 .stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 14px 0; }

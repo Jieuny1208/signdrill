@@ -1,4 +1,4 @@
-# 시연 영상(자막 + 음성)을 만든다.
+# 데모 영상(자막 + 음성)을 만든다.
 #
 #   python make_demo_video.py <작업 폴더>
 #
@@ -16,7 +16,7 @@ import edge_tts
 import imageio_ffmpeg
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'SignDrill_시연영상.mp4')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'SignDrill_데모영상.mp4')
 VOICE, RATE = 'ko-KR-SunHiNeural', '+0%'
 FONT = os.path.join(os.environ['LOCALAPPDATA'], 'Microsoft', 'Windows', 'Fonts', 'Pretendard-Medium.ttf')
 W, H, BAR = 1920, 1080, 150          # 아래 150px는 자막 띠
@@ -24,8 +24,8 @@ BG, BAR_BG = (249, 250, 253), (20, 28, 60)
 
 # (화면, 자막, 읽을 문장) — 화면이 ('raw', 이름, y) 이면 캡처의 y 위치부터, ('deck', 번호) 이면 슬라이드
 S = [
-    (('card', '멀티시그 서명자를 위한 서명 모의훈련', '시연 영상  ·  팀 부기온앤온  ·  Busan Blockchain Hackathon 2026'), '안녕하세요, 팀 부기온앤온입니다. SignDrill 시연을 시작하겠습니다.',
-     '안녕하세요, 팀 부기온앤온입니다. 사인드릴 시연을 시작하겠습니다.'),
+    (('card', '멀티시그 서명자를 위한 서명 모의훈련', '데모 영상  ·  팀 부기온앤온  ·  Busan Blockchain Hackathon 2026'), '안녕하세요, 팀 부기온앤온입니다. SignDrill 데모를 시작하겠습니다.',
+     '안녕하세요, 팀 부기온앤온입니다. 사인드릴 데모를 시작하겠습니다.'),
     (('raw', 'home', 0), 'SignDrill은 블록체인 팀 금고의 결재자들이 사기 요청에 함께 속는지 확인하는 모의훈련입니다.',
      '사인드릴은 블록체인 팀 금고의 결재자들이, 사기 요청에 함께 속는지 확인하는 모의훈련입니다.'),
     (('raw', 'home', 300), '팀 금고는 5명 중 2명이 승인해야 돈이 나갑니다. 두 명이 같은 사기 요청에 속으면 금고가 뚫립니다.',

@@ -9,7 +9,7 @@
 [![Build](https://github.com/Jieuny1208/signdrill/actions/workflows/build-program.yml/badge.svg)](https://github.com/Jieuny1208/signdrill/actions/workflows/build-program.yml)
 [![Demo](https://img.shields.io/badge/Live%20Demo-signdrill.vercel.app-1B43F2)](https://signdrill.vercel.app)
 
-[라이브 데모](https://signdrill.vercel.app) · [온체인 프로그램](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet) · [시연 영상](submission/SignDrill_시연영상.mp4) · [피칭 영상](submission/SignDrill_피칭영상.mp4)
+[라이브 데모](https://signdrill.vercel.app) · [온체인 프로그램](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet) · [데모 영상](submission/SignDrill_데모영상.mp4) · [피칭 영상](submission/SignDrill_피칭영상.mp4)
 
 부산 블록체인 해커톤 2026 · Secure the Chain 트랙 · 팀 부기온앤온
 

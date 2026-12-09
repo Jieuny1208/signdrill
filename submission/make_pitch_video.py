@@ -5,7 +5,7 @@
 # 작업 폴더에 필요한 것
 #   deck/sNN.png  발표자료 슬라이드 이미지 (16:9)
 #   lib/          edge-tts 설치 위치 (pip install --target)
-# 음성: edge-tts ko-KR-SunHiNeural, 시연 영상과 같은 목소리, 속도는 거의 같게(3% 빠르게).
+# 음성: edge-tts ko-KR-SunHiNeural, 데모 영상과 같은 목소리, 속도는 거의 같게(3% 빠르게).
 import asyncio, os, subprocess, sys
 from PIL import Image
 
@@ -16,7 +16,7 @@ import imageio_ffmpeg
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'SignDrill_피칭영상.mp4')
-VOICE, RATE = 'ko-KR-SunHiNeural', '+3%'   # 3분에 맞추려고 시연 영상과 거의 같은 속도
+VOICE, RATE = 'ko-KR-SunHiNeural', '+3%'   # 3분에 맞추려고 데모 영상과 거의 같은 속도
 W, H = 1920, 1080
 
 # (슬라이드 번호, 읽을 문장) — 읽는 표기는 발음에 맞춰 적는다.

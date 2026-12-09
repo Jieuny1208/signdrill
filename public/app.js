@@ -211,7 +211,7 @@ async function submitResult(code, attempt, picks) {
 
 // ---------- 화면: 제출 현황 (관리자용) ----------
 // 자동 제출된 결과를 devnet에서 직접 읽어 보여 준다. 한 기기에서 여러 번 풀었으면 첫 시도만 센다.
-const LIVE_SINCE = Date.parse('2026-12-09T04:49:08Z') / 1000;   // 변형 문제를 배포한 시각. 그 전의 제출은 조건이 달라 뺀다.
+const LIVE_SINCE = Date.parse('2026-12-09T06:17:53Z') / 1000;   // 변형 문제를 배포한 시각. 그 전의 제출은 조건이 달라 뺀다.
 async function fetchSubmissions() {
   const res = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [COLLECTOR_ADDRESS, { limit: 1000 }] }) });
@@ -294,7 +294,7 @@ function viewResult() {
     <div class="notice" id="submit-status">결과를 제출하는 중입니다. 잠시만 기다려 주세요.</div>
     <div class="panel">
       <h3>결과 코드</h3>
-      <p class="small muted">이 코드를 팀 관리자에게 보내면 팀 성적표에 합산됩니다. 코드에는 이름, 표시 방식, 승인·거부 기록만 들어 있습니다.</p>
+      <p class="small muted">결과는 위에서 이미 자동으로 제출됐습니다. 이 코드는 팀 성적표 화면에 직접 넣어 볼 때 씁니다. 코드에는 이름, 표시 방식, 승인·거부 기록만 들어 있습니다.</p>
       <div class="code" id="code">${esc(code)}</div>
       <div class="row" style="margin-top:10px">
         <button id="copy">코드 복사</button>
@@ -477,8 +477,8 @@ function viewAbout() {
   const mal = SCN.filter((s) => s.malicious);
   app.innerHTML = `
     <h1>원리와 한계</h1>
-    <p class="lead">피싱 메일 모의훈련을 서명 요청에 적용했습니다. 실제 거래를 검사하는 도구가 아니라, 가상의 요청을 내고 사람의 판단을 재는 도구입니다.</p>
-    <h2>무엇을 재는가</h2>
+    <p class="lead">피싱 메일 모의훈련을 서명 요청에 적용했습니다. 실제 거래를 검사하는 도구가 아니라, 가상의 요청을 내고 사람의 판단을 확인하는 도구입니다.</p>
+    <h2>무엇을 확인하는가</h2>
     <ul>
       <li><b>동시 놓침</b>: 악성 요청 하나에 승인 임계 인원 이상이 승인한 경우. 멀티시그는 한 사람이 속아도 버티도록 만든 장치이므로, 사고가 나는 조건은 "임계 인원이 같은 요청에 함께 속는 것"입니다.</li>
       <li><b>업무 멈춤</b>: 정상 요청에 승인이 임계 인원만큼 모이지 않은 경우. 무조건 거부하는 팀은 안전해 보이지만 일을 못 합니다.</li>
@@ -512,6 +512,7 @@ const routes = { '': viewHome, drill: viewDrill, result: viewResult, team: viewT
 function route() {
   const [key, qs] = location.hash.replace(/^#\/?/, '').split('?');
   const q = new URLSearchParams(qs ?? '');
+  for (const [k, v] of new URLSearchParams(location.search)) if (!q.has(k)) q.set(k, v);   // ?mode=full#/ 처럼 # 앞에 붙여도 받는다
   if (key === 'shot') { // 장표·영상용: 특정 문제의 특정 화면을 바로 연다. 예: #/shot?id=m8&mode=full&reveal=1
     run.name = '서명자 A'; run.mode = MODES[q.get('mode')] ? q.get('mode') : 'full';
     run.order = [q.get('id') ?? 'm8', ...SCN.map((s) => s.id).filter((id) => id !== q.get('id'))]; run.i = 0;
