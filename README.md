@@ -1,10 +1,8 @@
 <div align="center">
 
-# SignDrill
+<img src="docs/banner.png" alt="SignDrill · 멀티시그 서명자를 위한 서명 모의훈련" width="100%">
 
-**멀티시그 서명자를 위한 서명 모의훈련**
-
-공동 금고의 결재자들이 사기 요청에 함께 속는지 확인합니다.
+<br>
 
 [![Solana](https://img.shields.io/badge/Solana-devnet-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet)
 [![Program](https://img.shields.io/badge/Program-Native%20Rust-DEA584?logo=rust&logoColor=white)](program/src/lib.rs)
@@ -17,8 +15,34 @@
 
 </div>
 
+<br>
+
+> **2.8억 달러는 해킹이 아니라, 속아서 한 승인 두 번으로 빠져나갔습니다.**
+>
+> 2026년 4월 Drift 금고는 결재자 다섯 명 중 두 명이 승인하면 열렸고, 속은 사람도 두 명이었습니다.
+> 코드는 감사를 받습니다. 결재하는 사람은 아무도 점검하지 않습니다. SignDrill은 그 사람을 점검합니다.
+
+## 한눈에 보기
+
+회사가 직원에게 가짜 피싱 메일을 보내 몇 명이 누르는지 세는 훈련을, 블록체인 금고의 서명 요청에 적용했습니다. 진짜 요청과 사기 요청을 섞어 내고, **사기 요청 하나에 금고를 열 만큼의 결재자가 함께 속은 횟수**를 셉니다.
+
+| 42건 | 14종 | 568항목 | 3개 | 50명 |
+|:---:|:---:|:---:|:---:|:---:|
+| 실제 형식의 솔라나 거래 문제 | 악성 8종 + 정상 6종 | 거래 바이트 자동 대조 | 온체인 프로그램 명령 | 사람 대상 측정 |
+
+**직접 해 보기**: [signdrill.vercel.app](https://signdrill.vercel.app)에 들어가 이름을 넣으면 바로 시작합니다. 지갑, 설치, 실제 자산이 필요 없고 5분쯤 걸립니다.
+
+## 화면
+
+| 서명 요청 | 정답과 해설 | 팀 성적표 |
+|:---:|:---:|:---:|
+| <img src="docs/screen-question.png" alt="서명 요청 화면"> | <img src="docs/screen-reveal.png" alt="정답과 해설 화면"> | <img src="docs/screen-team.png" alt="팀 성적표 화면"> |
+| 동료의 요청 문구와 실제 거래 명령을 함께 보여 줍니다 | 제안이 실제로 하는 일과 근거 문서를 바로 보여 줍니다 | 요청마다 몇 명이 승인했는지와 동시 놓침을 보여 줍니다 |
+
 ## 목차
 
+- [한눈에 보기](#한눈에-보기)
+- [화면](#화면)
 - [문제](#문제)
 - [해결 방식](#해결-방식)
 - [주요 기능](#주요-기능)
