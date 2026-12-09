@@ -26,9 +26,22 @@
 
 회사가 직원에게 가짜 피싱 메일을 보내 몇 명이 누르는지 세는 훈련을, 블록체인 금고의 서명 요청에 적용했습니다. 진짜 요청과 사기 요청을 섞어 내고, **사기 요청 하나에 금고를 열 만큼의 결재자가 함께 속은 횟수**를 셉니다.
 
-| 42건 | 14종 | 568항목 | 3개 | 50명 |
-|:---:|:---:|:---:|:---:|:---:|
-| 솔라나 거래 문제 | 출제 유형 | 바이트 검증 | 온체인 명령 | 측정 인원 |
+<table>
+  <tr>
+    <th align="center">42건<br><img width="160" height="1"></th>
+    <th align="center">14종<br><img width="160" height="1"></th>
+    <th align="center">568항목<br><img width="160" height="1"></th>
+    <th align="center">3개<br><img width="160" height="1"></th>
+    <th align="center">50명<br><img width="160" height="1"></th>
+  </tr>
+  <tr>
+    <td align="center">솔라나 거래 문제</td>
+    <td align="center">출제 유형</td>
+    <td align="center">바이트 검증</td>
+    <td align="center">온체인 명령</td>
+    <td align="center">측정 인원</td>
+  </tr>
+</table>
 
 **직접 해 보기**: [signdrill.vercel.app](https://signdrill.vercel.app)에 들어가 이름을 넣으면 바로 시작합니다. 지갑, 설치, 실제 자산이 필요 없고 5분쯤 걸립니다.
 
