@@ -28,11 +28,11 @@
 
 <table>
   <tr>
-    <th align="center">42건<br><img width="160" height="1"></th>
-    <th align="center">14종<br><img width="160" height="1"></th>
-    <th align="center">568항목<br><img width="160" height="1"></th>
-    <th align="center">3개<br><img width="160" height="1"></th>
-    <th align="center">50명<br><img width="160" height="1"></th>
+    <th align="center" width="170">42건</th>
+    <th align="center" width="170">14종</th>
+    <th align="center" width="170">568항목</th>
+    <th align="center" width="170">3개</th>
+    <th align="center" width="170">50명</th>
   </tr>
   <tr>
     <td align="center">솔라나 거래 문제</td>
