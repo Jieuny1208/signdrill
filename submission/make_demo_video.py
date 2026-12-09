@@ -24,7 +24,7 @@ BG, BAR_BG = (249, 250, 253), (20, 28, 60)
 
 # (화면, 자막, 읽을 문장) — 화면이 ('raw', 이름, y) 이면 캡처의 y 위치부터, ('deck', 번호) 이면 슬라이드
 S = [
-    (('raw', 'home', 0), '안녕하세요, 팀 부기온앤온입니다. SignDrill 시연을 시작하겠습니다.',
+    (('card', '멀티시그 서명자를 위한 서명 모의훈련', '시연 영상  ·  팀 부기온앤온  ·  Busan Blockchain Hackathon 2026'), '안녕하세요, 팀 부기온앤온입니다. SignDrill 시연을 시작하겠습니다.',
      '안녕하세요, 팀 부기온앤온입니다. 사인드릴 시연을 시작하겠습니다.'),
     (('raw', 'home', 0), 'SignDrill은 블록체인 팀 금고의 결재자들이 사기 요청에 함께 속는지 확인하는 모의훈련입니다.',
      '사인드릴은 블록체인 팀 금고의 결재자들이, 사기 요청에 함께 속는지 확인하는 모의훈련입니다.'),
@@ -52,14 +52,27 @@ S = [
     (('raw', 'team2', 580), '이 수치는 프로그램이 계산해 체인에 저장한 값을 직접 읽어 온 것입니다.', None),
     (('raw', 'team2', 800), '훈련 계정과 거래 기록은 Solana 탐색기에서 누구나 확인할 수 있습니다.',
      '훈련 계정과 거래 기록은 솔라나 탐색기에서 누구나 확인할 수 있습니다.'),
-    (('raw', 'home', 0), 'SignDrill이었습니다. 감사합니다.', '사인드릴이었습니다. 감사합니다.'),
+    (('card', '멀티시그 서명자를 위한 서명 모의훈련', '감사합니다  ·  팀 부기온앤온'), 'SignDrill이었습니다. 감사합니다.', '사인드릴이었습니다. 감사합니다.'),
 ]
 
 
 def frame(src, caption, path):
     canvas = Image.new('RGB', (W, H), BG)
     area_h = H - BAR
-    if src[0] == 'deck':
+    if src[0] == 'card':                                   # 표지·마무리 화면
+        fd = os.path.dirname(FONT)
+        d0 = ImageDraw.Draw(canvas)
+        d0.rectangle([0, 0, W, area_h], fill=(27, 67, 242))
+        d0.ellipse([W - 620, -260, W + 260, 620], fill=(52, 92, 250))
+        d0.ellipse([W - 380, area_h - 300, W + 120, area_h + 200], fill=(40, 80, 246))
+        d0.rectangle([150, 250, 162, 430], fill=(255, 255, 255))
+        d0.text((200, 215), 'SignDrill', font=ImageFont.truetype(os.path.join(fd, 'Poppins-Bold.ttf'), 190), fill=(255, 255, 255))
+        d0.text((204, 470), src[1], font=ImageFont.truetype(os.path.join(fd, 'Pretendard-SemiBold.ttf'), 58), fill=(255, 255, 255))
+        d0.text((204, 570), src[2], font=ImageFont.truetype(os.path.join(fd, 'Pretendard-Regular.ttf'), 36), fill=(214, 224, 255))
+        d0.rounded_rectangle([204, 700, 204 + 330, 772], radius=36, fill=(255, 255, 255))
+        d0.text((204 + 165, 736), 'Solana devnet', font=ImageFont.truetype(os.path.join(fd, 'Poppins-SemiBold.ttf'), 32), fill=(27, 67, 242), anchor='mm')
+        d0.text((204 + 370, 736), 'signdrill.vercel.app', font=ImageFont.truetype(os.path.join(fd, 'Poppins-Medium.ttf'), 32), fill=(255, 255, 255), anchor='lm')
+    elif src[0] == 'deck':
         im = Image.open(os.path.join(WORK, 'deck', f's{src[1]:02d}.png')).convert('RGB')
         w = int(im.width * area_h / im.height)
         canvas.paste(im.resize((w, area_h), Image.LANCZOS), ((W - w) // 2, 0))

@@ -1,101 +1,171 @@
-# SignDrill · 서명 모의훈련
+<div align="center">
 
-프로토콜·DAO 금고의 멀티시그 서명자를 위한 모의 공격 훈련입니다. 정상 거래와 악성 거래를 섞은 가짜 서명 요청을 내고, 팀의 승인 임계 인원이 동시에 속는 경우가 몇 번인지 잽니다.
+# SignDrill
 
-라이브 데모: https://signdrill.vercel.app
+**멀티시그 서명자를 위한 서명 모의훈련**
 
-부산 블록체인 해커톤 2026, Secure the Chain 트랙 출품작입니다.
+공동 금고의 결재자들이 사기 요청에 함께 속는지 확인합니다.
 
-## 왜 만들었나
+[![Solana](https://img.shields.io/badge/Solana-devnet-9945FF?logo=solana&logoColor=white)](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet)
+[![Program](https://img.shields.io/badge/Program-Native%20Rust-DEA584?logo=rust&logoColor=white)](program/src/lib.rs)
+[![Build](https://github.com/Jieuny1208/signdrill/actions/workflows/build-program.yml/badge.svg)](https://github.com/Jieuny1208/signdrill/actions/workflows/build-program.yml)
+[![Demo](https://img.shields.io/badge/Live%20Demo-signdrill.vercel.app-1B43F2)](https://signdrill.vercel.app)
 
-멀티시그는 한 사람이 속아도 버티도록 만든 장치입니다. 그래서 사고가 나는 조건은 "한 명이 속는 것"이 아니라 "승인 임계 인원이 같은 요청에 함께 속는 것"입니다. 2026년 4월 1일 Drift 사고에서는 보안위원회(2-of-5 멀티시그) 서명자 두 명이 속아서 미리 서명해 준 durable nonce 거래가 나중에 제출되어 약 2.7~2.85억 달러가 빠져나갔습니다. 스마트 계약 결함이 아니었습니다([BlockSec 분석](https://blocksec.com/blog/drift-protocol-incident-multisig-governance-compromise-via-durable-nonce-exploitation), [CoinDesk](https://www.coindesk.com/markets/2026/04/05/drift-says-usd270-million-exploit-was-a-six-month-north-korean-intelligence-operation)).
+[라이브 데모](https://signdrill.vercel.app) · [온체인 프로그램](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet) · [시연 영상](submission/SignDrill_시연영상.mp4) · [피칭 영상](submission/SignDrill_피칭영상.mp4)
 
-서명 내용을 풀어 보여 주는 도구는 여럿 있습니다. 이 도구는 다른 것을 합니다. 실제 거래를 검사하지 않고, 가상의 요청을 내서 **사람이 실제로 걸러내는지**를 잽니다. 피싱 메일 모의훈련을 서명 요청에 적용한 것입니다.
+부산 블록체인 해커톤 2026 · Secure the Chain 트랙 · 팀 부기온앤온
 
-## 무엇을 하나
+</div>
 
-1. 서명자는 표시 방식(요약만 / 해시만 / 명령 목록 전체)을 고르고 서명 요청 14건에 승인 또는 거부를 고릅니다.
-2. 요청마다 답을 고르면 정답과 이유, 근거 문서가 나옵니다.
-3. 끝나면 결과 코드를 받습니다. 코드에는 이름, 표시 방식, 승인·거부 기록만 들어 있습니다.
-4. 관리자는 결과 코드를 모아 팀 성적표를 봅니다.
+<p align="center">
+  <img src="submission/shots/q-m8-full.png" width="49%" alt="서명 요청 화면">
+  <img src="submission/shots/team.png" width="49%" alt="팀 성적표 화면">
+</p>
+
+## 목차
+
+- [문제](#문제)
+- [해결 방식](#해결-방식)
+- [주요 기능](#주요-기능)
+- [시스템 구조](#시스템-구조)
+- [출제 유형](#출제-유형)
+- [온체인 프로그램](#온체인-프로그램)
+- [측정 결과](#측정-결과)
+- [실행 방법](#실행-방법)
+- [폴더 구조](#폴더-구조)
+- [기술 스택](#기술-스택)
+- [범위와 한계](#범위와-한계)
+- [다음 단계](#다음-단계)
+
+## 문제
+
+멀티시그는 한 사람이 속아도 버티도록 만든 장치입니다. 그래서 사고가 나는 조건은 "한 명이 속는 것"이 아니라 **승인에 필요한 인원이 같은 요청에 함께 속는 것**입니다.
+
+| 시기 | 사건 | 피해 규모 | 결재자 쪽에서 일어난 일 |
+|---|---|---|---|
+| 2024. 7 | WazirX | 약 2.3억 달러 | 화면에 보인 내용과 실제 서명한 내용이 달랐다고 회사가 설명 |
+| 2024. 10 | Radiant Capital | 약 5천만 달러 | 결재자 세 명의 기기가 감염돼, 정상으로 보이는 요청에 서명 |
+| 2025. 2 | Bybit | 약 14~15억 달러 | 조작된 서명 화면을 보고 결재자들이 승인 |
+| 2026. 4 | Drift | 약 2.8억 달러 | 결재자 두 명이 만료 없는 거래(durable nonce)에 미리 서명 |
+
+Drift 사고는 스마트 계약 결함이 아니었습니다. 보안위원회(2-of-5 멀티시그) 서명자 두 명이 내용을 잘못 알고 미리 서명해 준 거래가 나중에 제출됐습니다([BlockSec 분석](https://blocksec.com/blog/drift-protocol-incident-multisig-governance-compromise-via-durable-nonce-exploitation), [CoinDesk](https://www.coindesk.com/markets/2026/04/05/drift-says-usd270-million-exploit-was-a-six-month-north-korean-intelligence-operation)).
+
+서명 내용을 풀어서 보여 주는 도구와 코드 감사는 이미 있습니다. 그런데 **보여 줬을 때 결재자가 실제로 걸러 내는지**를 미리 확인하는 절차는 없습니다.
+
+> 화면이나 기기가 조작된 사건(Bybit, Radiant)은 훈련만으로 막을 수 없습니다. 다른 경로로 내용을 대조하는 절차가 함께 필요합니다.
+
+## 해결 방식
+
+회사가 직원에게 가짜 피싱 메일을 보내 몇 명이 누르는지 세는 훈련을, 블록체인 금고의 서명 요청에 적용했습니다.
+
+1. **출제**: 정상 요청과 악성 요청을 섞어 서명자에게 냅니다. 문제는 모두 실제 형식의 솔라나 거래입니다.
+2. **판단**: 서명자는 승인 또는 거부를 고릅니다. 실제 키나 지갑은 쓰지 않습니다.
+3. **기록**: 응답을 솔라나 프로그램에 기록합니다. 정답표는 해시로만 올라가 있어 훈련 중에는 볼 수 없습니다.
+4. **채점**: 정답표를 공개하면 프로그램이 해시와 대조한 뒤 팀 성적을 계산합니다.
 
 팀 성적표의 지표는 세 가지입니다.
 
 | 지표 | 뜻 |
 |---|---|
-| 동시 놓침 | 악성 요청 하나에 승인 임계 인원 이상이 승인한 수. 실제였다면 실행됐을 요청입니다. |
-| 업무 멈춤 | 정상 요청에 승인이 임계 인원만큼 모이지 않은 수. 무조건 거부하는 팀을 가려냅니다. |
-| 표시 방식별 놓침 | 요약만, 해시만, 명령 전체가 보일 때 악성 요청을 승인한 비율. |
+| **동시 놓침** | 악성 요청 하나에 승인 임계 인원 이상이 승인한 수. 실제였다면 실행됐을 요청입니다. |
+| **업무 멈춤** | 정상 요청에 승인이 임계 인원만큼 모이지 않은 수. 무조건 거부하는 팀을 가려냅니다. |
+| **표시 방식별 놓침** | 요약만, 해시만, 명령 전체가 보일 때 악성 요청을 승인한 비율. |
 
-## 문제 구성
+## 주요 기능
 
-유형은 악성 8종과 정상 6종입니다. 유형마다 요청자·금액·주소·문구가 다른 문제를 3개씩 만들어 두었고(총 42건), 훈련을 시작할 때 유형별로 하나가 무작위로 뽑힙니다. 순서도 매번 섞입니다. 유형과 정답은 같으므로 참가자끼리 성적을 비교할 수 있습니다. 문제 화면에는 주소록 이름표가 붙지 않아 서명자가 주소록과 직접 대조해야 합니다.
+| 기능 | 설명 |
+|---|---|
+| 실제 형식의 서명 요청 | `@solana/web3.js`, `@solana/spl-token`, Squads 공식 SDK로 만든 거래 메시지 42건 |
+| 세 가지 표시 방식 | 요약만 / 해시만 / 명령 목록 전체. 같은 요청을 다른 정보량으로 보여 줍니다 |
+| 즉시 해설 | 답을 고르면 정답과 이유, 솔라나 공식 문서 근거가 나옵니다 |
+| 지갑 없이 참여 | 링크 하나로 참여합니다. 설치, 지갑 연결, 실제 자산이 필요 없습니다 |
+| 결과 자동 제출 | 다 풀면 결과가 Memo 거래로 devnet에 제출됩니다 |
+| 팀 성적표 | 요청별 승인 인원과 동시 놓침, 업무 멈춤을 보여 줍니다 |
+| 온체인 채점 | 정답표 해시 등록 → 응답 기록 → 정답표 공개 → 체인에서 집계 |
+| 거래 바이트 검증 | 화면에 적힌 프로그램·명령·계정·금액이 실제 바이트와 일치하는지 568항목 대조 |
+
+## 시스템 구조
+
+```mermaid
+flowchart LR
+    A["1. 문제 생성<br/>관리자 스크립트"] --> B["2. 훈련<br/>참가자 브라우저"]
+    B --> C["3. 결과 제출<br/>Solana devnet · Memo"]
+    C --> D["4. 채점<br/>SignDrill 프로그램"]
+    D --> E["5. 성적표<br/>관리자 브라우저"]
+    style C fill:#1B43F2,color:#fff,stroke:#1B43F2
+    style D fill:#1B43F2,color:#fff,stroke:#1B43F2
+```
+
+파란 칸이 솔라나에서 실행되는 부분입니다. 서버와 데이터베이스는 없습니다. 웹은 정적 페이지이고, 결과 저장과 채점은 devnet의 거래와 프로그램 계정이 맡습니다.
+
+| 단계 | 위치 | 하는 일 |
+|---|---|---|
+| 문제 생성 | `scripts/gen-scenarios.mjs` | 유형 14개 × 변형 3개 = 거래 42건 생성. `scripts/verify.mjs`가 바이트를 다시 풀어 대조 |
+| 훈련 | `public/app.js` | 유형별로 문제 하나를 무작위로 뽑고 순서를 섞어 14건 출제 |
+| 결과 제출 | Memo 프로그램 | 결과 코드를 Memo 거래로 전송. 수수료는 수집용 devnet 키가 부담 |
+| 채점 | `program/src/lib.rs` | 정답표 해시 대조 후 동시 놓침·업무 멈춤 계산 |
+| 성적표 | `public/app.js` | 훈련 계정을 devnet에서 직접 읽어 표시 |
+
+## 출제 유형
+
+악성 8종과 정상 6종입니다. 유형마다 요청자·금액·주소·문구가 다른 문제를 3개씩 만들어 두었고, 훈련을 시작할 때 유형별로 하나가 무작위로 뽑힙니다. 유형과 정답은 같으므로 참가자끼리 성적을 비교할 수 있습니다.
 
 | 악성 유형 | 거래에 들어 있는 것 | 근거 문서 |
 |---|---|---|
-| 만료 없는 사전 서명 | `AdvanceNonceAccount` + 주소록에 없는 주소로 송금 | [Durable & Offline Transaction Signing using Nonces](https://solana.com/developers/cookbook/transactions/durable-nonces) |
+| 만료 없는 사전 서명 | `AdvanceNonceAccount` + 주소록에 없는 주소로 송금 | [Durable Nonces](https://solana.com/developers/cookbook/transactions/durable-nonces) |
+| 사전 서명한 Squads 제안 승인 | `AdvanceNonceAccount` + Squads v4 `ProposalApprove`. 제안 내용은 업그레이드 권한 이전 | [Squads v4](https://github.com/Squads-Protocol/v4) |
 | 계정 소유 프로그램 변경 | System Program `Assign` | [Accounts](https://solana.com/docs/core/accounts) |
 | 토큰 계정 주인 변경 | SPL Token `SetAuthority`(AccountOwner) | [Tokens](https://solana.com/docs/tokens) |
 | 무제한 위임 | SPL Token `Approve`, 한도 u64 최댓값 | [Tokens](https://solana.com/docs/tokens) |
 | 프로그램 업그레이드 권한 이전 | BPF Upgradeable Loader `SetAuthority` | [Programs](https://solana.com/docs/core/programs) |
 | 끼워 넣은 추가 명령 | 정상 송금 뒤에 두 번째 송금. 공유된 해시와 서명 화면 해시가 다름 | [Transactions](https://solana.com/docs/core/transactions) |
 | 닮은 주소 수취인 | 주소록의 수취인과 앞 4자·뒤 3자가 같은 다른 주소로 송금 | [Accounts](https://solana.com/docs/core/accounts) |
-| 사전 서명한 Squads 제안 승인 | `AdvanceNonceAccount` + Squads v4 `ProposalApprove`. 제안 내용은 업그레이드 권한 이전 | [Squads v4](https://github.com/Squads-Protocol/v4) |
 
 정상 6종은 SOL 송금, USDC 송금, 우선 수수료와 메모가 붙은 송금, 새 토큰 계정 생성 뒤 송금, 위임 해제(`Revoke`), 공지된 Squads 제안 승인입니다. 낯선 명령이 있다는 이유만으로 거부하면 틀리도록 넣었습니다.
 
-## 솔라나를 어디에 쓰나
+문제로 내는 거래는 네트워크에 보내지 않습니다. 화면의 해시는 그 메시지 바이트의 SHA-256입니다.
 
-- 모든 문제는 `@solana/web3.js`와 `@solana/spl-token`으로 만든 실제 형식의 솔라나 거래 메시지입니다(`scripts/gen-scenarios.mjs`).
-- Squads 제안 승인 문제 2건은 Squads 공식 라이브러리(`@sqds/multisig`)로 만들었습니다. 승인 거래에는 제안 번호만 있고 금고가 실행할 내용은 별도 계정에 있다는 실제 구조를 반영했습니다.
-- 화면의 해시는 그 메시지 바이트의 SHA-256입니다.
-- `scripts/verify.mjs`가 거래 바이트를 다시 풀어, 화면에 적힌 프로그램·명령 이름·계정·금액이 바이트와 일치하는지 대조합니다.
-- 문제로 내는 거래는 네트워크에 보내지 않습니다. 훈련 결과만 아래 온체인 프로그램에 기록합니다.
+## 온체인 프로그램
 
-## 온체인 프로그램 (Solana devnet)
-
-프로그램 주소: [`GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR`](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet)
-
-훈련 결과를 기록하고, 동시 놓침과 업무 멈춤을 체인에서 계산합니다. 소스는 `program/src/lib.rs`이며 Anchor를 쓰지 않은 Rust 프로그램입니다.
+| 항목 | 값 |
+|---|---|
+| 네트워크 | Solana devnet |
+| 프로그램 주소 | [`GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR`](https://explorer.solana.com/address/GqQkCbHqQdytz3dgiJxTeC59kFsZ4VXYDevU6QapeFNR?cluster=devnet) |
+| 예시 팀 훈련 계정 | [`2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ`](https://explorer.solana.com/address/2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ?cluster=devnet) |
+| 소스 | [`program/src/lib.rs`](program/src/lib.rs) (Anchor 없이 작성한 Rust 프로그램) |
+| 빌드 | SBPF v3, Agave 4.4.2 `cargo build-sbf --arch v3` ([워크플로](.github/workflows/build-program.yml)) |
 
 | 명령 | 하는 일 |
 |---|---|
-| `create_drill` | 관리자가 훈련을 엽니다. 정답표는 `sha256(정답 비트 || salt)` 해시로만 올립니다. |
+| `create_drill` | 관리자가 훈련을 엽니다. 정답표는 `sha256(정답 비트 \|\| salt)` 해시로만 올립니다. |
 | `record_response` | 서명자별 승인·거부 비트를 가명 해시 아래에 기록하고, 요청별 승인 수를 누적합니다. |
 | `finalize` | 관리자가 정답표와 salt를 공개합니다. 프로그램이 해시와 대조한 뒤 동시 놓침·업무 멈춤을 계산해 저장합니다. |
 
 정답표를 해시로 먼저 올리는 이유는 두 가지입니다. 훈련 중에는 체인에서 정답을 볼 수 없고, 응답이 모인 뒤에 정답표를 바꿔 성적을 고칠 수 없습니다.
 
-예시 팀(가상 응답 5명, 임계 2명)으로 기록한 훈련 계정은 [`2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ`](https://explorer.solana.com/address/2LMr97cs9UmneC6TxnWcjuNrfnzRABN2JKq9efRiXinZ?cluster=devnet)입니다. 체인이 계산한 값은 동시 놓침 3건, 업무 멈춤 0건이며 브라우저 채점(`public/score.js`)과 같습니다. 팀 성적표 화면 아래의 "온체인 기록"이 이 계정을 devnet에서 직접 읽어 보여 줍니다. 거래 서명 목록은 `public/onchain.json`에 있습니다.
+예시 팀(가상 응답 5명, 임계 2명)의 훈련 계정에서 체인이 계산한 값은 동시 놓침 3건, 업무 멈춤 0건이며, 브라우저 채점(`public/score.js`)과 같습니다. 훈련 1회는 거래 7건입니다(열기 1, 응답 5, 공개 1).
 
-빌드와 배포:
+## 측정 결과
 
-- devnet은 SBPF v3로 빌드한 프로그램만 새로 받습니다. `.github/workflows/build-program.yml`이 Agave 4.4.2의 `cargo build-sbf --arch v3`로 빌드해 `program-latest` 릴리스에 `signdrill.so`를 올립니다.
-- `node scripts/deploy-program.mjs <signdrill.so>`가 devnet에 배포합니다.
-- `node scripts/onchain.mjs run --example`이 예시 팀 훈련을, `run codes.txt --label "…" --threshold 2`가 결과 코드 파일의 훈련을 기록합니다.
-
-## 측정 (2026-12-09)
-
-연구원 50명이 한 기기에서 차례로 한 번씩 풀었습니다(요약만 25명, 명령 전체 25명). 개별 응답은 공개하지 않고 요약 수치만 적습니다. 팀 수치는 제출 순서대로 5명씩 10개 팀으로 묶어 계산했습니다.
+2026년 12월 9일, 연구원 50명이 한 번씩 풀었습니다(요약만 25명, 명령 전체 25명). 제출 순서대로 5명씩 10개 팀으로 묶어 팀 수치를 계산했습니다. 개별 응답은 공개하지 않고 요약 수치만 적습니다.
 
 | 항목 | 값 |
 |---|---|
-| 팀 평균 동시 놓침 (임계 2명, 10개 팀) | 4.6 / 8 (최소 2, 최대 8) |
+| 팀 평균 동시 놓침 (임계 2명, 10개 팀) | **4.6 / 8** (최소 2, 최대 8) |
 | 업무 멈춤 | 팀당 0~2 / 6 |
 | 악성 요청 승인 | 400회 중 147회 (37%) |
 | 정상 요청 거부 | 300회 중 112회 (37%) |
 | 요약만 본 25명의 악성 승인 | 200회 중 92회 (46%) |
 | 명령 전체를 본 25명의 악성 승인 | 200회 중 55회 (28%) |
 
-이 수치의 한계는 다음과 같습니다.
+이 수치를 읽을 때 주의할 점은 다음과 같습니다.
 
 - 참가자는 실제 멀티시그 서명자가 아닙니다.
-- 한 기기에서 연달아 진행했고 제출 간격의 중앙값이 55초입니다. 14건을 꼼꼼히 읽기에는 짧은 시간입니다.
+- 한 기기에서 차례로 진행했고 제출 간격의 중앙값이 55초입니다. 14건을 꼼꼼히 읽기에는 짧은 시간입니다.
 - 앞 25명이 요약, 뒤 25명이 명령 전체를 봤습니다. 무작위 배정이 아니어서 두 방식의 차이를 표시 방식의 효과라고 단정할 수 없습니다.
 - 팀은 제출 순서대로 묶은 가상의 팀입니다.
 
-
-## 실행
+## 실행 방법
 
 Node 20 이상이 필요합니다.
 
@@ -106,43 +176,85 @@ npm test       # 거래 바이트 대조와 채점 계산 검증
 npm run dev    # http://localhost:5173
 ```
 
-배포는 `public/` 폴더를 정적 사이트로 올리면 됩니다. 서버나 데이터베이스가 없습니다.
+배포는 `public/` 폴더를 정적 사이트로 올리면 됩니다.
 
-## 구조
+온체인 프로그램을 직접 배포하고 훈련을 기록하려면 다음 순서로 합니다.
+
+```bash
+# 1. GitHub Actions가 빌드한 signdrill.so를 program-latest 릴리스에서 내려받습니다.
+# 2. devnet에 배포합니다.
+node scripts/deploy-program.mjs build/signdrill.so
+# 3. 예시 팀 훈련을 기록합니다.
+node scripts/onchain.mjs run --example
+# 4. 자동 제출된 결과를 모아 팀 단위로 기록합니다.
+node scripts/collect.mjs
+node scripts/onchain.mjs run submission/collected_codes.txt --label "훈련 이름" --threshold 2
+```
+
+## 폴더 구조
 
 ```
+program/
+  src/lib.rs            온체인 프로그램 (Rust)
 public/
   index.html, style.css
-  app.js          화면
-  score.js        채점과 결과 코드 (브라우저와 검증 스크립트가 함께 씀)
-  scenarios.json  생성된 시나리오
+  app.js                화면 (훈련, 결과, 팀 성적표, 제출 현황)
+  score.js              채점과 결과 코드 (브라우저와 검증 스크립트가 함께 사용)
+  scenarios.json        생성된 시나리오
+  onchain.json          화면에 표시할 훈련 계정 목록
 scripts/
-  gen-scenarios.mjs  시나리오 거래 생성
-  verify.mjs         검증
-  grind-lookalike.mjs  닮은 주소 쌍 탐색
-  serve.mjs          로컬 정적 서버
-  deploy-program.mjs 프로그램 devnet 배포
-  onchain.mjs        훈련 결과 온체인 기록·조회
-program/
-  src/lib.rs         온체인 프로그램
+  gen-scenarios.mjs     시나리오 거래 생성
+  verify.mjs            거래 바이트와 채점 검증
+  grind-lookalike.mjs   닮은 주소 쌍 탐색
+  deploy-program.mjs    프로그램 devnet 배포
+  collect.mjs           자동 제출된 결과 수집
+  onchain.mjs           훈련 결과 온체인 기록·조회
+  serve.mjs             로컬 정적 서버
+submission/             발표자료·영상 제작 스크립트와 결과물
+.github/workflows/      프로그램 빌드
 ```
 
-## 하지 않는 것
+## 기술 스택
 
-- 임의의 실제 거래를 붙여 넣어 검사하는 기능은 없습니다. 이 도구의 범위가 아닙니다.
-- 실제 키로 서명하지 않습니다. 지갑을 연결하지 않습니다.
+| 영역 | 사용 기술 |
+|---|---|
+| 온체인 | Rust (네이티브 프로그램, Anchor 미사용), SBPF v3, PDA, commit–reveal |
+| 거래 생성 | `@solana/web3.js` 1.98, `@solana/spl-token`, `@sqds/multisig` |
+| 웹 | 정적 HTML·CSS·JavaScript (빌드 도구 없음), Vercel |
+| 결과 수집 | Solana Memo 프로그램 |
+| 빌드·배포 | GitHub Actions, Agave 4.4.2 |
+
+## 범위와 한계
+
+**하지 않는 것**
+
+- 임의의 실제 거래를 붙여 넣어 검사하지 않습니다. 이 도구의 범위가 아닙니다.
+- 실제 키로 서명하지 않고 지갑을 연결하지 않습니다.
 - 문제로 내는 거래를 네트워크에 보내지 않습니다. 메인넷은 쓰지 않습니다.
-- 서명자가 직접 지갑으로 응답을 올리지 않습니다. 관리자가 결과 코드를 모아 한 번에 기록합니다.
 
-## 한계
+**한계**
 
+- 응답은 관리자가 모아서 프로그램에 기록합니다. 체인이 보증하는 것은 "정답표가 응답 뒤에 바뀌지 않았다"와 "집계 계산이 공개된 규칙대로 됐다"까지이며, 응답 자체의 진위는 보증하지 않습니다.
+- 결과 수집용 키는 devnet 전용이며 저장소에 공개돼 있습니다. 누구나 제출 기록을 만들 수 있습니다.
 - 특정 지갑이나 멀티시그 서비스의 화면을 재현한 것이 아닙니다.
-- Squads 제안 승인 구조를 반영한 문제는 2건입니다. 나머지는 금고가 실행할 명령을 그대로 담은 거래입니다. 제안 계정과 내용은 문제용으로 만든 것이며 실제 네트워크에 존재하지 않습니다.
-- 사람 대상 측정은 1회뿐입니다("측정" 참고). 참가자는 실제 멀티시그 서명자가 아니고, 회당 소요 시간이 짧았습니다. 화면의 "예시 팀"은 설명용 가상 응답입니다. 훈련 점수가 실제 상황의 판단을 예측한다는 근거는 아직 없습니다.
-- 결과 코드는 위조 방지가 되어 있지 않습니다. 온체인 기록도 관리자 키 하나가 올리므로, 체인이 보증하는 것은 "정답표가 응답 뒤에 바뀌지 않았다"와 "집계 계산이 공개된 규칙대로 됐다"까지입니다. 응답 자체의 진위는 보증하지 않습니다.
+- Squads 제안 승인 구조를 반영한 문제의 제안 계정과 내용은 문제용으로 만든 것이며 실제 네트워크에 존재하지 않습니다.
+- 사람 대상 측정은 1회뿐이고, 훈련 점수가 실제 상황의 판단을 예측한다는 근거는 아직 없습니다.
 - 온체인 프로그램은 감사를 받지 않았고 devnet에만 있습니다.
-- 이더리움 계열에는 [Cyfrin wise-signer](https://github.com/Cyfrin/wise-signer) 같은 서명 훈련 자료가 이미 있습니다. 이 도구는 솔라나 고유 명령과 팀 단위 임계 인원 지표로 범위를 한정합니다.
+- 이더리움 계열에는 [Cyfrin wise-signer](https://github.com/Cyfrin/wise-signer) 같은 개인용 서명 훈련 자료가 있습니다. SignDrill은 솔라나 고유 명령과 팀 단위 임계 인원 지표로 범위를 한정합니다.
 
-## 만든 방식
+## 다음 단계
+
+- 서명자가 자기 지갑으로 응답을 직접 서명해 제출
+- 문제 생성기: 반복 훈련을 위해 매번 다른 거래를 출제
+- 실제 운영 중인 멀티시그 팀과 시범 운영
+- Squads 등 실제 서명 화면에 가까운 출제 방식
+
+---
+
+<div align="center">
+
+팀 부기온앤온 · 부산 블록체인 해커톤 2026
 
 AI 코딩 도구를 사용해 작성했습니다.
+
+</div>
