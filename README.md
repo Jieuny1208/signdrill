@@ -18,8 +18,7 @@
 </div>
 
 <p align="center">
-  <img src="submission/shots/q-m8-full.png" width="49%" alt="서명 요청 화면">
-  <img src="submission/shots/team.png" width="49%" alt="팀 성적표 화면">
+  <img src="docs/architecture.png" width="100%" alt="SignDrill 시스템 구조: 문제 생성, 훈련, 결과 제출, 채점, 성적표">
 </p>
 
 ## 목차
@@ -86,17 +85,7 @@ Drift 사고는 스마트 계약 결함이 아니었습니다. 보안위원회(2
 
 ## 시스템 구조
 
-```mermaid
-flowchart LR
-    A["1. 문제 생성<br/>관리자 스크립트"] --> B["2. 훈련<br/>참가자 브라우저"]
-    B --> C["3. 결과 제출<br/>Solana devnet · Memo"]
-    C --> D["4. 채점<br/>SignDrill 프로그램"]
-    D --> E["5. 성적표<br/>관리자 브라우저"]
-    style C fill:#1B43F2,color:#fff,stroke:#1B43F2
-    style D fill:#1B43F2,color:#fff,stroke:#1B43F2
-```
-
-파란 칸이 솔라나에서 실행되는 부분입니다. 서버와 데이터베이스는 없습니다. 웹은 정적 페이지이고, 결과 저장과 채점은 devnet의 거래와 프로그램 계정이 맡습니다.
+위 그림의 파란 칸(결과 제출, 채점)이 솔라나에서 실행되는 부분입니다. 서버와 데이터베이스는 없습니다. 웹은 정적 페이지이고, 결과 저장과 채점은 devnet의 거래와 프로그램 계정이 맡습니다.
 
 | 단계 | 위치 | 하는 일 |
 |---|---|---|
