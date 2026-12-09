@@ -9,3 +9,5 @@ program/target/
 submission/*.pdf
 *.so
 submission/*.pptx
+submission/pilot_codes.txt
+submission/collected_codes.txt

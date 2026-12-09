@@ -211,7 +211,7 @@ async function submitResult(code, attempt, picks) {
 
 // ---------- 화면: 제출 현황 (관리자용) ----------
 // 자동 제출된 결과를 devnet에서 직접 읽어 보여 준다. 한 기기에서 여러 번 풀었으면 첫 시도만 센다.
-const LIVE_SINCE = Date.parse('2026-12-08T19:18:45Z') / 1000;   // 변형 문제를 배포한 시각. 그 전의 제출은 조건이 달라 뺀다.
+const LIVE_SINCE = Date.parse('2026-12-09T04:49:08Z') / 1000;   // 변형 문제를 배포한 시각. 그 전의 제출은 조건이 달라 뺀다.
 async function fetchSubmissions() {
   const res = await fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getSignaturesForAddress', params: [COLLECTOR_ADDRESS, { limit: 1000 }] }) });
@@ -500,7 +500,7 @@ function viewAbout() {
     <ul>
       <li>특정 지갑이나 멀티시그 서비스의 화면을 재현한 것이 아닙니다. 실제 서명 화면은 서비스마다 다릅니다.</li>
       <li>Squads 제안 승인 구조를 반영한 문제는 2건입니다. 나머지는 금고가 실행할 명령을 그대로 담은 거래입니다. 제안 계정과 내용은 문제용으로 만든 것이며 실제 네트워크에 존재하지 않습니다.</li>
-      <li>훈련 점수가 실제 상황의 판단을 그대로 예측한다는 근거는 아직 없습니다. 사람 대상 측정은 비전문가 5명의 시범 1회뿐이며 통계적 의미가 없습니다.</li>
+      <li>훈련 점수가 실제 상황의 판단을 그대로 예측한다는 근거는 아직 없습니다. 사람 대상 측정은 연구원 50명이 한 기기에서 차례로 푼 1회입니다.</li>
       <li>이더리움 계열에는 Cyfrin의 wise-signer 같은 서명 훈련 자료가 이미 있습니다. 이 도구는 솔라나 고유 명령과 팀 단위 임계 인원 지표에 범위를 한정합니다.</li>
       <li>응답은 관리자가 모아서 체인에 기록합니다. 서명자가 자기 키로 직접 서명해 제출하는 방식이 아니므로, 관리자가 응답을 바꿔 올리는 것은 막지 못합니다.</li>
       <li>프로그램은 devnet에만 배포했고 보안 감사를 받지 않았습니다.</li>
