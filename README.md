@@ -84,8 +84,8 @@ Drift 사고는 스마트 계약 결함이 아니었습니다. 보안위원회(2
 ```mermaid
 flowchart LR
     A["1. 문제 생성<br/>관리자 스크립트"] --> B["2. 훈련<br/>참가자 브라우저"]
-    B --> C["3. 결과 제출<br/>Solana devnet · Memo"]
-    C --> D["4. 채점<br/>SignDrill 프로그램"]
+    B --> C["3. 결과 제출<br/>Solana devnet"]
+    C --> D["4. 채점<br/>온체인 프로그램"]
     D --> E["5. 성적표<br/>관리자 브라우저"]
     style C fill:#1B43F2,color:#fff,stroke:#1B43F2
     style D fill:#1B43F2,color:#fff,stroke:#1B43F2
