@@ -85,3 +85,11 @@ td.c, th.c { text-align: center; }
 .code { font: 13px/1.5 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-wrap: anywhere; }
 details { margin-top: 10px; } summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 ul { padding-left: 20px; margin: 0 0 12px; } li { margin-bottom: 4px; }
+
+/* 리포트 인쇄 */
+@media print {
+  .top, footer, .noprint, button, .btn, #refresh { display: none !important; }
+  body { background: #fff; }
+  .panel, .stat { break-inside: avoid; }
+  .scroll { overflow: visible; }
+}
