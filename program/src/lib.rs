@@ -6,6 +6,12 @@
 //   0 create_drill     관리자가 훈련을 연다. 정답표는 해시(커밋)로만 올린다.
 //   1 record_response  서명자별 승인·거부 기록을 올린다. 요청별 승인 수가 누적된다.
 //   2 finalize         관리자가 정답표를 공개한다. 커밋과 대조한 뒤 동시 놓침과 업무 멈춤을 계산한다.
+//   3 submit_response  서명자가 자기 키로 서명해 자기 응답을 직접 올린다. 관리자 서명이 필요 없다.
+//
+// 응답을 올리는 두 길
+//   - submit_response: 서명자 본인의 서명이 있어야 기록된다. 한 키는 한 훈련에 한 번만 낼 수 있고,
+//     관리자를 포함해 누구도 남의 응답을 대신 내거나 고칠 수 없다.
+//   - record_response: 종이나 오프라인으로 모은 응답을 관리자가 옮겨 적는 길. 계정 태그가 달라 체인에서 구분된다.
 //
 // 정답표를 커밋-공개 방식으로 다루는 이유
 //   - 훈련 중에는 체인에서 정답을 볼 수 없다.
@@ -35,9 +41,11 @@ pub const MAX_SCENARIOS: usize = 32;
 //   Drill    : 0 태그 8 | 8 admin 32 | 40 drill_id 8 | 48 정답표 커밋 32 | 80 문제 묶음 해시 32
 //              | 112 요청 수 | 113 임계 인원 | 114 서명자 수 | 115 마감 여부 | 116 정답표 4
 //              | 120 동시 놓침 | 121 업무 멈춤 | 122 요청별 승인 수 32 | 154 bump
-//   Response : 0 태그 8 | 8 drill 32 | 40 가명 해시 32 | 72 승인 비트 4 | 76 표시 방식 | 77 bump
+//   Response : 0 태그 8 | 8 drill 32 | 40 가명 해시 또는 서명자 공개키 32 | 72 승인 비트 4 | 76 표시 방식 | 77 bump
+//              태그 sdResp01 = 관리자가 옮겨 적은 응답, sdResp02 = 서명자가 직접 서명해 낸 응답
 pub const DRILL_TAG: &[u8; 8] = b"sdDrill1";
 pub const RESPONSE_TAG: &[u8; 8] = b"sdResp01";
+pub const SELF_RESPONSE_TAG: &[u8; 8] = b"sdResp02";
 pub const DRILL_SIZE: usize = 155;
 pub const RESPONSE_SIZE: usize = 78;
 
@@ -63,6 +71,7 @@ pub fn process_instruction(program_id: &Pubkey, accounts: &[AccountInfo], data: 
         0 => create_drill(program_id, accounts, rest),
         1 => record_response(program_id, accounts, rest),
         2 => finalize(program_id, accounts, rest),
+        3 => submit_response(program_id, accounts, rest),
         _ => Err(ProgramError::InvalidInstructionData),
     }
 }
@@ -202,6 +211,84 @@ fn record_response(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -
         }
     }
     d[114] = signer_count + 1;
+    Ok(())
+}
+
+// 데이터: 승인 비트 4 | 표시 방식 1
+// 계정: [쓰기] drill, [쓰기] response PDA, [서명] 서명자, [서명·쓰기] 수수료 지불자, system program
+// 서명자 본인의 서명이 없으면 실패한다. 수수료 지불자는 임대료와 수수료만 내며 응답 내용에 관여하지 못한다.
+fn submit_response(program_id: &Pubkey, accounts: &[AccountInfo], data: &[u8]) -> ProgramResult {
+    if data.len() != 5 {
+        return Err(ProgramError::InvalidInstructionData);
+    }
+    let iter = &mut accounts.iter();
+    let drill = next_account_info(iter)?;
+    let response = next_account_info(iter)?;
+    let signer = next_account_info(iter)?;
+    let payer = next_account_info(iter)?;
+    let system_program = next_account_info(iter)?;
+    if drill.owner != program_id {
+        return Err(ProgramError::IncorrectProgramId);
+    }
+    if !signer.is_signer || !payer.is_signer {
+        return Err(ProgramError::MissingRequiredSignature);
+    }
+
+    let mask = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    let mode = data[4];
+    let (num_scenarios, signer_count) = {
+        let d = drill.try_borrow_data()?;
+        if d.len() != DRILL_SIZE || &d[0..8] != DRILL_TAG {
+            return Err(ProgramError::InvalidAccountData);
+        }
+        if d[115] != 0 {
+            return Err(err(E_ALREADY_FINALIZED));
+        }
+        (d[112], d[114])
+    };
+    if signer_count == u8::MAX {
+        return Err(err(E_TOO_MANY_SIGNERS));
+    }
+    if mode > 2 {
+        return Err(err(E_BAD_MODE));
+    }
+    if (num_scenarios as u32) < 32 && (mask >> (num_scenarios as u32)) != 0 {
+        return Err(err(E_MASK_OUT_OF_RANGE));
+    }
+
+    // 주소가 서명자 공개키로 정해지므로 한 키는 한 훈련에 한 번만 낼 수 있다.
+    let (expected, bump) =
+        Pubkey::find_program_address(&[b"response", drill.key.as_ref(), signer.key.as_ref()], program_id);
+    if expected != *response.key {
+        return Err(err(E_WRONG_ADDRESS));
+    }
+    if !response.data_is_empty() {
+        return Err(ProgramError::AccountAlreadyInitialized);
+    }
+    let lamports = Rent::get()?.minimum_balance(RESPONSE_SIZE);
+    invoke_signed(
+        &system_instruction::create_account(payer.key, response.key, lamports, RESPONSE_SIZE as u64, program_id),
+        &[payer.clone(), response.clone(), system_program.clone()],
+        &[&[b"response", drill.key.as_ref(), signer.key.as_ref(), &[bump]]],
+    )?;
+    {
+        let mut r = response.try_borrow_mut_data()?;
+        r[0..8].copy_from_slice(SELF_RESPONSE_TAG);
+        r[8..40].copy_from_slice(drill.key.as_ref());
+        r[40..72].copy_from_slice(signer.key.as_ref());
+        r[72..76].copy_from_slice(&mask.to_le_bytes());
+        r[76] = mode;
+        r[77] = bump;
+    }
+
+    let mut d = drill.try_borrow_mut_data()?;
+    for i in 0..num_scenarios as usize {
+        if (mask >> i) & 1 == 1 {
+            d[122 + i] += 1;
+        }
+    }
+    d[114] = signer_count + 1;
+    msg!("response submitted and signed by signer: count={}", signer_count + 1);
     Ok(())
 }
 
